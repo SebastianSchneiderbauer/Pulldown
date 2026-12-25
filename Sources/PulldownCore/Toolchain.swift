@@ -113,9 +113,11 @@ public struct Toolchain: Sendable, Equatable {
         if let exe = Bundle.main.executableURL?.deletingLastPathComponent() {
             folders.append(exe.deletingLastPathComponent().appendingPathComponent("Helpers"))
         }
+        #if DEBUG // A release must not carry the path of the folder it was built in.
         var here = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { here.deleteLastPathComponent() }
         folders.append(here.appendingPathComponent("vendor/ffmpeg/bin"))
+        #endif
         return folders.lazy.compactMap { pair(in: $0) }.first
     }
 
