@@ -1,0 +1,87 @@
+{
+  "name": "ZFight",
+  "palettes": {
+    "dark": {
+      "window": "#141416",
+      "canvas": "#0E0E10",
+      "surface": "#1C1C1FEB",
+      "surfaceRaised": "#26262AF5",
+      "scrim": "#00000080",
+      "hairline": "#FFFFFF14",
+      "textPrimary": "#F5F5F7",
+      "textSecondary": "#A1A1A8",
+      "textTertiary": "#8A8A92",
+      "controlFill": "#FFFFFF0F",
+      "controlFillHover": "#FFFFFF1A",
+      "controlFillPressed": "#FFFFFF24",
+      "selection": "#FFFFFF24",
+      "onAccent": "#0E0E10",
+      "danger": "#FF6961",
+      "success": "#32D74B",
+      "warning": "#FFD60A",
+      "checkerLight": "#3A3A3E",
+      "checkerDark": "#2C2C30",
+      "knob": "#FFFFFF",
+      "ink": "#000000",
+      "shadow": "#00000099"
+    },
+    "light": {
+      "window": "#F4F4F6",
+      "canvas": "#E9E9EC",
+      "surface": "#FFFFFFEB",
+      "surfaceRaised": "#FFFFFFFA",
+      "scrim": "#0000003D",
+      "hairline": "#0000001A",
+      "textPrimary": "#1D1D1F",
+      "textSecondary": "#5E5E66",
+      "textTertiary": "#6E6E76",
+      "controlFill": "#0000000A",
+      "controlFillHover": "#00000012",
+      "controlFillPressed": "#0000001C",
+      "selection": "#FFFFFF",
+      "onAccent": "#FFFFFF",
+      "danger": "#D70015",
+      "success": "#248A3D",
+      "warning": "#B25000",
+      "checkerLight": "#FFFFFF",
+      "checkerDark": "#DCDCE0",
+      "knob": "#FFFFFF",
+      "ink": "#000000",
+      "shadow": "#00000033"
+    }
+  },
+  "accents": [
+    { "id": "blue", "name": "Blue", "dark": "#0A84FF", "light": "#0066D6" },
+    { "id": "violet", "name": "Violet", "dark": "#9C7BFF", "light": "#6A4BDB" },
+    { "id": "pink", "name": "Pink", "dark": "#FF5FA2", "light": "#C8246B" },
+    { "id": "orange", "name": "Orange", "dark": "#FF9F0A", "light": "#AB5100" },
+    { "id": "green", "name": "Green", "dark": "#30D158", "light": "#1E7D33" },
+    { "id": "graphite", "name": "Graphite", "dark": "#A1A1A8", "light": "#5E5E66" }
+  ],
+  "defaultAccent": "blue",
+  "typography": {
+    "design": "default",
+    "title": { "size": 22, "weight": "semibold" },
+    "headline": { "size": 13, "weight": "semibold" },
+    "body": { "size": 13, "weight": "regular" },
+    "label": { "size": 12, "weight": "medium" },
+    "caption": { "size": 11, "weight": "regular" },
+    "mono": { "size": 11, "weight": "medium" }
+  },
+  "spacing": { "xxs": 2, "xs": 4, "s": 8, "m": 12, "l": 16, "xl": 24, "xxl": 40 },
+  "radii": { "control": 7, "chip": 13, "card": 12, "panel": 14, "dropZone": 22 },
+  "shadows": {
+    "popover": { "radius": 24, "y": 10 },
+    "card": { "radius": 16, "y": 6 }
+  },
+  "layout": { "topBar": 44, "panelWidth": 288, "trafficLightLeading": 10 },
+  "motion": {
+    "snap": { "response": 0.15, "damping": 1.0, "reducedFade": 0.08 },
+    "base": { "response": 0.25, "damping": 0.95, "reducedFade": 0.12 },
+    "spatial": { "response": 0.4, "damping": 0.82, "reducedFade": 0.18 },
+    "crossfade": 0.15,
+    "breathe": 2.0,
+    "scanPeriod": 1.8,
+    "reveal": 0.45
+  }
+}

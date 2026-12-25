@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 FFMPEG_VERSION=9.1
-FFMPEG_SHA256="${FFMPEG_SHA256:-}"
+FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 LAME_VERSION=3.100
 LAME_SHA256=ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
 MIN_MACOS=15.0
@@ -43,16 +43,17 @@ sed -i '' '/lame_init_old/d' include/libmp3lame.sym
 make -j"$JOBS"
 make install
 
+# Relative paths, so the build settings inside the binary name no folder of this Mac.
 cd "$WORK/ffmpeg-$FFMPEG_VERSION"
 CONFIG=(
   --arch=arm64 --enable-static --disable-shared
   --disable-autodetect --disable-doc --disable-debug --disable-ffplay --disable-network
   --enable-videotoolbox --enable-audiotoolbox --enable-zlib --enable-bzlib --enable-iconv
-  --enable-libmp3lame
+  --enable-libmp3lame --extra-libs=-liconv
 )
-./configure --prefix="$WORK/prefix" "${CONFIG[@]}" \
-  --extra-cflags="-I$WORK/prefix/include -mmacosx-version-min=$MIN_MACOS" \
-  --extra-ldflags="-L$WORK/prefix/lib -mmacosx-version-min=$MIN_MACOS" \
+./configure --prefix=../prefix "${CONFIG[@]}" \
+  --extra-cflags="-I../prefix/include -mmacosx-version-min=$MIN_MACOS" \
+  --extra-ldflags="-L../prefix/lib -mmacosx-version-min=$MIN_MACOS" \
   || { tail -40 ffbuild/config.log; exit 1; }
 make -j"$JOBS" ffmpeg ffprobe
 
