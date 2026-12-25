@@ -68,6 +68,14 @@ import Testing
         #expect(plan.estimatedBytes! < before.size)
     }
 
+    @Test func smallerWorksOnSound() async throws {
+        let url = try await Fixtures.make("loud.m4a", ["-f", "lavfi", "-i", "anoisesrc=d=8:r=48000:a=0.4", "-ac", "2", "-c:a", "aac", "-b:a", "192k"])
+        let before = try await Fixtures.tools.probe(url)
+        let plan = Presets.plan(.smaller, PresetOptions(), input: "file_1", media: before)
+        let out = try await Fixtures.run(plan.steps, container: plan.container, on: url).1
+        #expect(Double(out.size) < Double(before.size) * 0.65 && near(out.duration, 8))
+    }
+
     @Test func hdrBecomesStandard() async throws {
         let url = try await Fixtures.make("hlg.mov", Fixtures.picture + ["-t", "2", "-vf", "format=p010le,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc",
             "-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-b:v", "4M", "-tag:v", "hvc1", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc"])

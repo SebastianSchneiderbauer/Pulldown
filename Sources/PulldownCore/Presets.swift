@@ -86,7 +86,7 @@ public enum Presets {
                 container = media.container == .mov ? .mov : .mp4
                 if o.height > 0, o.height < media.video!.height { steps.append(.scale(width: nil, height: o.height)) }
                 steps.append(.encode(.init(codec: .hevc, sizeRatio: ratio)))
-            } else { container = .m4a }
+            } else { container = .m4a; steps.append(.encode(.init(sizeRatio: ratio))) }
         case .sizeLimit:
             container = media.video == nil ? .m4a : .mp4
             steps.append(.encode(.init(codec: media.video == nil ? nil : .h264, targetMB: o.limitMB)))

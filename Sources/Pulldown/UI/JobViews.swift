@@ -176,7 +176,7 @@ private struct JobRow: View {
                 IconButton(symbol: "magnifyingglass", help: "Show in Finder") { app.showInFinder(job) }.transition(.opacity)
             }
         }
-        .padding(.horizontal, theme.spacing.s).frame(minHeight: 46)
+        .padding(.horizontal, theme.spacing.s).padding(.vertical, 6).frame(minHeight: 46)
         .background(RoundedRectangle(cornerRadius: theme.radii.control, style: .continuous).fill(hover ? theme.colors.controlFillHover : theme.colors.controlFill))
         .contentShape(Rectangle())
         .onHover { hover = $0 }

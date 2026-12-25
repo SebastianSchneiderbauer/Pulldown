@@ -251,6 +251,7 @@ public enum PlanCheck {
         let copiesAudio = keepsAudio && !retimed && volume == 1 && fadeIn == 0 && fadeOut == 0
             && input.audio.allSatisfy { canCopyAudio($0.codec, into: container) }
             && !(container.isAudio && input.audio.count > 1) && encode?.targetMB == nil
+            && !(encode?.sizeRatio != nil && !keepsVideo)
 
         // Bit rates
         let codec = encode?.codec ?? .h264
@@ -264,6 +265,12 @@ public enum PlanCheck {
         let stereo = (input.audio.first?.channels ?? 2) > 1
         var audioRate = container == .wav ? 1_411_200.0 : container == .mp3 ? 256_000 : stereo ? 192_000 : 96_000
         if copiesAudio { audioRate = input.audio.reduce(0) { $0 + ($1.bitRate ?? 128_000) } }
+
+        if let ratio = encode?.sizeRatio, !keepsVideo {
+            guard container != .wav else { throw PlanError("WAV isn’t compressed, so it can’t be made smaller. Use M4A or MP3.") }
+            let source = input.audio.first?.bitRate ?? Double(input.size) * 8 / input.duration
+            audioRate = min(audioRate, max(24_000, source * ratio))
+        }
 
         var videoRate = 0.0
         var limit: Int64?

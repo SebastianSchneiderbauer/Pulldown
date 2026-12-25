@@ -135,7 +135,7 @@ struct AboutView: View {
             }
             Button("Source of FFmpeg and LAME as used here") { NSWorkspace.shared.open(URL(string: "https://github.com/SebastianSchneiderbauer/Pulldown/releases")!) }.buttonStyle(PButtonStyle(compact: true)).padding(.bottom, theme.spacing.l)
         }
-        .frame(width: 420, height: 520).background(theme.colors.window).ignoresSafeArea()
+        .frame(width: 420).frame(maxHeight: .infinity).background(theme.colors.window).ignoresSafeArea()
     }
     static let documents: [(String, String)] = {
         guard let folder = Bundle.main.resourceURL?.appendingPathComponent("licences") else { return [] }

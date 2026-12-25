@@ -26,7 +26,7 @@ struct MainView: View {
             .ignoresSafeArea()
             TopBar()
         }
-        .accessibilityHidden(!app.settings.stored.welcomed)
+        .accessibilityHidden(!app.settings.stored.welcomed || app.savingPreset != nil)
         .onDrop(of: [.fileURL], delegate: FileDrop(app: app, location: $drop))
         .menuLayer(app.menu)
         .overlay { if let preset = app.savingPreset { SavePresetCard(preset: preset).transition(Motion.presence()) } }

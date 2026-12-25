@@ -82,7 +82,7 @@ private struct StepView: View {
                     ValueChip(card: card, text: text) { typed in parse(typed).map { card.replace(index, with: make($0)) } ?? false }
                 case let .choice(text, options):
                     Menu { ForEach(options, id: \.0) { o in Button(o.0) { _ = card.replace(index, with: o.1) } } } label: { Text(text) }
-                        .menuStyle(.borderlessButton).fixedSize().font(theme.font(.label)).padding(.horizontal, 6).frame(height: 22)
+                        .menuStyle(.borderlessButton).fixedSize().tint(theme.colors.textPrimary).font(theme.font(.label)).padding(.horizontal, 6).frame(height: 22)
                         .background(Capsule().fill(theme.colors.controlFillHover))
                 }
             }
