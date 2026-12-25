@@ -31,7 +31,7 @@ Every edit runs locally and writes a new file. Your originals are never changed.
 | **Trim** | Drag the handles on the filmstrip. *Fast* copies the video and starts on a keyframe, *Exact* cuts on the frame you chose. |
 | **Scenes** | Finds where one shot changes to the next, and the handles stick to those marks. |
 | **Chat** | Say it in your own words, in any language: “remove the middle scene and fade out”. You see the edit as a card, can change every value, then run it. |
-| **Effects** | More than 60, for colour, light, style, motion and sound. Ask for “warmer and a bit of film grain” and see a preview before it runs. |
+| **Effects** | 72, for colour, light, style, motion and sound. Ask for “warmer and a bit of film grain” and see a preview before it runs. |
 | **Queue** | Several files at once, with progress and time left. A stopped or failed job leaves nothing behind. |
 | **Local and private** | Editing works offline and without an account. Never overwrites a file. |
 
