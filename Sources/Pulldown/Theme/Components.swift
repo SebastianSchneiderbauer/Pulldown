@@ -119,7 +119,7 @@ struct SegmentedControl<Value: Hashable>: View {
                     animate(.base) { selection = item.value }
                 } label: {
                     Text(item.title)
-                        .font(theme.font(.label))
+                        .font(theme.font(.label)).fixedSize()
                         .foregroundStyle(selected ? theme.colors.textPrimary : dimmed(item.value) ? theme.colors.textTertiary : theme.colors.textSecondary)
                         .padding(.horizontal, compact ? 8 : 11)
                         .frame(height: compact ? 22 : 26)
@@ -178,6 +178,7 @@ struct ChipMenu<Value: Hashable>: View {
 
             }
             .font(theme.font(.label))
+            .fixedSize()
             .padding(.horizontal, 10)
             .frame(height: 26)
             .background(Capsule().fill(open ? theme.colors.controlFillPressed : hover ? theme.colors.controlFillHover : theme.colors.controlFill))
@@ -187,7 +188,7 @@ struct ChipMenu<Value: Hashable>: View {
         .onHover { hover = $0 }
         .animation(Motion.snap, value: hover)
         .menuAnchor(trigger)
-        .accessibilityLabel(label ?? "")
+        .accessibilityLabel(label ?? trigger)
         .accessibilityValue(options.first { $0.value == selection }?.title ?? "")
     }
 }

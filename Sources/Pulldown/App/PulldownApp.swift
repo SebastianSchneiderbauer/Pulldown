@@ -49,8 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pending += args.map { URL(fileURLWithPath: $0) }
         if !pending.isEmpty { app.open(pending); pending = [] }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { _ in Motion.refresh() }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
             guard let self else { return event }
+            if event.type == .leftMouseDown { MainActor.assumeIsolated { self.clicked(event) }; return event }
             return MainActor.assumeIsolated { self.handle(event) } ? nil : event
         }
     }
@@ -116,6 +117,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             about = w
         }
         about?.makeKeyAndOrderFront(nil)
+    }
+
+    /// A click outside the model picker closes it, and still does what it was meant for.
+    private func clicked(_ event: NSEvent) {
+        let chat = app.chat
+        guard chat.pickerOpen, event.window === window, let height = window?.contentView?.bounds.height else { return }
+        let point = CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)
+        if !chat.pickerFrame.contains(point), !chat.pickerChipFrame.contains(point) { animate(.base) { chat.pickerOpen = false } }
     }
 
     /// Keys menus can't express. Returns true if the key was used.

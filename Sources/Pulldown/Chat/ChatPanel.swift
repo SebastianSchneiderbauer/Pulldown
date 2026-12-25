@@ -58,6 +58,7 @@ struct ChatPanel: View {
         }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom)
+        .scrollIndicators(.never)
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height - 40 } action: { _, now in atBottom = now }
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { old, new in
             // New lines only pull the view along if it was at the end before.

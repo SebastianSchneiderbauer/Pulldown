@@ -293,7 +293,9 @@ struct PresetRow: View {
     @Environment(\.theme) private var theme
     @Namespace private var glide
 
-    private static let few = 4
+    /// With both panels open there is room for fewer presets, and the bottom row takes two lines.
+    @ViewState private var width: CGFloat = 800
+    private var few: Int { width < 380 ? 2 : width < 560 ? 3 : 4 }
 
     var body: some View {
         let order = Presets.suggested(file.media)
@@ -314,30 +316,32 @@ struct PresetRow: View {
                         .transition(Motion.presence(from: .top, anchor: .top))
                 }
             }
+            if width < 700 { settings }
             HStack(spacing: theme.spacing.s) {
-                HStack(spacing: theme.spacing.s) {
-                    chips
-                    facts
-                }
-                .id(app.choice).transition(.opacity)
-                Spacer(minLength: theme.spacing.s)
+                if width >= 700 { settings }
+                Spacer(minLength: 0)
                 if app.files.count > 1 {
                     SegmentedControl(items: [(true, "All \(app.files.count) files"), (false, "This file")], selection: Binding(get: { app.allFiles }, set: { app.allFiles = $0 }), compact: true)
                 }
                 if app.presetJob?.isActive == false { IconButton(symbol: "arrow.uturn.backward", help: "Set up another edit") { app.dismissPresetJob() }.transition(.opacity) }
-                RunButton(title: app.runsOnAll ? "Run on \(app.files.count) files" : "Run", job: app.presetJob) { app.run() }
-                    .frame(width: 190).modifier(DragResult(job: app.presetJob))
+                RunButton(title: app.runsOnAll ? "Run on \(app.files.count) files" : "Run", job: app.presetJob, primary: app.shownPlan == nil) { app.run() }
+                    .frame(minWidth: 130, maxWidth: 190).modifier(DragResult(job: app.presetJob))
                     .shake(app.refusals)
             }
             .frame(minHeight: 30)
         }
         .animation(Motion.base, value: app.choice)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private var settings: some View {
+        HStack(spacing: theme.spacing.s) { chips; facts }.id(app.choice).transition(.opacity)
     }
 
     /// Always contains the chosen preset, so the highlight never leaves the screen.
     private func visible(_ order: [PresetKind]) -> [PresetChoice] {
-        var list = order.prefix(Self.few).map(PresetChoice.builtIn)
-        if !list.contains(app.choice), !app.showsAllPresets { list[Self.few - 1] = app.choice }
+        var list = order.prefix(few).map(PresetChoice.builtIn)
+        if !list.contains(app.choice), !app.showsAllPresets { list[few - 1] = app.choice }
         return list
     }
 
@@ -347,7 +351,7 @@ struct PresetRow: View {
         let saved = app.savedPresets.first { choice == .saved($0.id) }
         return Button { app.choose(choice) } label: {
             Label(kind?.shortTitle ?? saved?.name ?? "", systemImage: kind?.symbol ?? "star")
-                .labelStyle(.titleAndIcon).font(theme.font(.label)).lineLimit(1)
+                .labelStyle(.titleAndIcon).font(theme.font(.label)).lineLimit(1).fixedSize()
                 .foregroundStyle(on ? theme.colors.textPrimary : theme.colors.textSecondary)
                 .padding(.horizontal, theme.spacing.m).frame(height: 32)
                 .background {

@@ -18,7 +18,7 @@ struct PlanCardView: View {
                     Button("Copy command") { copyCommand() }
                     Button("Save as preset…") { app.offerSaving(card.plan, name: ChatModel.title(card)) }
                 } label: { Image(systemName: "ellipsis").frame(width: 24, height: 20) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(theme.colors.textSecondary).accessibilityLabel("More")
             }
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
                 if card.plan.steps.isEmpty { Text("Change the container, nothing else").font(theme.font(.body)).foregroundStyle(theme.colors.textPrimary) }
@@ -79,7 +79,7 @@ private struct StepView: View {
                 switch part {
                 case let .word(w): Text(w).font(theme.font(.body)).foregroundStyle(theme.colors.textPrimary).frame(minHeight: 22)
                 case let .value(text, parse, make):
-                    ValueChip(text: text) { typed in parse(typed).map { card.replace(index, with: make($0)) } ?? false }
+                    ValueChip(card: card, text: text) { typed in parse(typed).map { card.replace(index, with: make($0)) } ?? false }
                 case let .choice(text, options):
                     Menu { ForEach(options, id: \.0) { o in Button(o.0) { _ = card.replace(index, with: o.1) } } } label: { Text(text) }
                         .menuStyle(.borderlessButton).fixedSize().font(theme.font(.label)).padding(.horizontal, 6).frame(height: 22)
@@ -155,6 +155,7 @@ private struct StepView: View {
 
 /// A value that turns into a small field on click.
 private struct ValueChip: View {
+    let card: PlanCard
     let text: String
     let commit: (String) -> Bool
     @Environment(\.theme) private var theme
@@ -169,7 +170,7 @@ private struct ValueChip: View {
         ZStack {
             if editing {
                 TextField("", text: $draft).textFieldStyle(.plain).focused($focused).frame(width: max(34, CGFloat(draft.count + 1) * 7.5))
-                    .onSubmit { finish() }.onExitCommand { editing = false }
+                    .onSubmit { finish() }.onExitCommand { editing = false; card.pendingEdit = nil }
                     .onChange(of: focused) { _, now in if !now, editing { finish() } }
             } else {
                 Text(text).contentTransition(.numericText())
@@ -184,9 +185,16 @@ private struct ValueChip: View {
         .accessibilityElement(children: editing ? .contain : .ignore).accessibilityLabel(text).accessibilityAddTraits(.isButton).accessibilityAction { begin() }
     }
 
-    private func begin() { draft = text; editing = true; Task { focused = true } }
+    private func begin() {
+        draft = text
+        editing = true
+        // Pressing Run while typing takes the typed value along.
+        card.pendingEdit = { finish() }
+         Task { focused = true }
+    }
     private func finish() {
         editing = false
+        card.pendingEdit = nil
         if draft != text, !commit(draft) { refusals += 1 }
     }
 }

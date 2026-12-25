@@ -26,6 +26,7 @@ struct MainView: View {
             .ignoresSafeArea()
             TopBar()
         }
+        .accessibilityHidden(!app.settings.stored.welcomed)
         .onDrop(of: [.fileURL], delegate: FileDrop(app: app, location: $drop))
         .menuLayer(app.menu)
         .overlay { if let preset = app.savingPreset { SavePresetCard(preset: preset).transition(Motion.presence()) } }
@@ -146,6 +147,8 @@ struct TopBar: View {
                 }
                 .buttonStyle(PressScaleStyle()).help("Queue (⌘J)").accessibilityLabel("Queue")
                 .transition(Motion.presence(anchor: .leading))
+                // The title belongs to the video, so it starts where the queue ends.
+                if app.queueOpen { Color.clear.frame(width: max(0, theme.layout.queueWidth + theme.spacing.m - theme.layout.trafficLightLeading - 50), height: 1) }
             }
             if let file = app.current {
                 HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {

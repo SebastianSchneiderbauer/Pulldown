@@ -16,6 +16,7 @@ final class PlanCard: Identifiable {
     var job: Job?
     private(set) var refusals = 0
     private(set) var refusal: String?
+    @ObservationIgnored var pendingEdit: (() -> Void)?
 
     init(plan: EditPlan, checked: CheckedPlan, infos: [String: MediaInfo], capabilities: Capabilities) {
         self.plan = plan
@@ -135,6 +136,9 @@ final class ChatModel {
     var draft = ""
     var focusRequests = 0
     var pickerOpen = false
+    /// Where the picker and its chip are in the window, so a click elsewhere closes it.
+    @ObservationIgnored var pickerFrame = CGRect.zero
+    @ObservationIgnored var pickerChipFrame = CGRect.zero
     private(set) var isWorking = false
     private(set) var isOffline = false
     /// Nil until checked.
@@ -345,6 +349,9 @@ final class ChatModel {
     }
 
     func run(_ card: PlanCard) {
+        let refused = card.refusals
+        card.pendingEdit?()
+        guard card.refusals == refused else { return }
         guard let checked = card.checked, card.job == nil || card.job?.isActive == false else { return }
         animate(.base) { card.job = app.queue.add(checked, title: Self.title(card)) }
         app.updateKept()

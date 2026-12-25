@@ -50,6 +50,7 @@ struct RunButton: View {
     let title: String
     let job: Job?
     var fixable = false
+    var primary = true
     let run: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
@@ -83,7 +84,7 @@ struct RunButton: View {
                         .transition(Motion.presence())
                 default:
                     Button(action: run) { Text(job == nil ? title : "Run again").frame(maxWidth: .infinity) }
-                        .buttonStyle(PButtonStyle(kind: .primary, fullWidth: true))
+                        .buttonStyle(PButtonStyle(kind: primary ? .primary : .secondary, fullWidth: true))
                         .transition(Motion.presence())
                 }
             }

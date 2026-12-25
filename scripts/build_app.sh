@@ -10,10 +10,11 @@ cd "$(dirname "$0")/.."
 VERSION="${VERSION:-0.1.0}"
 BUILD="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 APP=dist/Pulldown.app
+CONFIG="${CONFIG:-release}" # CONFIG=debug builds faster while developing
 [[ -x vendor/ffmpeg/bin/ffmpeg ]] || scripts/build_ffmpeg.sh
 
-swift build -c release --arch arm64
-BIN="$(swift build -c release --arch arm64 --show-bin-path)"
+swift build -c "$CONFIG" --arch arm64
+BIN="$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources/licences"

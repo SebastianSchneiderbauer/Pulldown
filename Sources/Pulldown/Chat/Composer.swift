@@ -81,6 +81,7 @@ private struct PickerChip: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle()).onHover { hover = $0 }.animation(Motion.snap, value: hover).animation(Motion.snap, value: app.chat.choiceTitle)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { app.chat.pickerChipFrame = $0 }
         .help("Model and effort (⇧⌘M). A change applies to the next message.")
     }
 }
@@ -140,6 +141,7 @@ private struct ModelPicker: View {
             .padding(.horizontal, 10).padding(.bottom, 6)
         }
         .padding(6).frame(width: 268)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { chat.pickerFrame = $0 }
         .background {
             let shape = RoundedRectangle(cornerRadius: theme.radii.card, style: .continuous)
             shape.fill(theme.colors.window).overlay(shape.fill(theme.colors.surfaceRaised)).overlay(shape.strokeBorder(theme.colors.hairline))
