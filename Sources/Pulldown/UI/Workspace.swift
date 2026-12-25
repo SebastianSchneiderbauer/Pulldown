@@ -395,7 +395,7 @@ struct PresetRow: View {
         Button { animate(.base) { toggle() } } label: {
             HStack(spacing: 4) { Text(open ? "Fewer" : "More"); Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0)) }
         }
-        .buttonStyle(PButtonStyle(kind: .quiet))
+        .buttonStyle(PButtonStyle(kind: .quiet)).fixedSize()
     }
 
     // MARK: Formats

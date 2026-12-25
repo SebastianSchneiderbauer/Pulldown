@@ -17,7 +17,7 @@ public enum PresetKind: String, Codable, CaseIterable, Identifiable, Sendable {
         case .frame: "Save this frame"
         case .frames: "Save frames as images"
         case .resize: "Resize"
-        case .turn: "Rotate and crop"
+        case .turn: "Crop and turn"
         case .clean: "Remove hidden details"
         case .pdf: "Combine into a PDF"
         case .slideshow: "Turn images into a video"
@@ -33,7 +33,7 @@ public enum PresetKind: String, Codable, CaseIterable, Identifiable, Sendable {
         case .frame: "This frame"
         case .frames: "All frames"
         case .clean: "Hidden details"
-        case .pdf: "Combine to PDF"
+        case .pdf: "One PDF"
         case .slideshow: "Slideshow"
         default: title
         }

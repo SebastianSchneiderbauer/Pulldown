@@ -312,8 +312,14 @@ final class AppModel {
             let n = runsOnAll ? files.count { $0.media.image != nil } : 1
             return n > 1 ? "Combine \(n) images" : "Run"
         }
-        let verb = choice == .convert ? "Convert" : "Run on"
-        return runsOnAll ? "\(verb) \(files.count) files" : choice == .convert ? "Convert" : "Run"
+        guard runsOnAll else { return choice == .convert ? "Convert" : "Run" }
+        let n = files.count { isTarget($0) }
+        return (choice == .convert ? "Convert " : "Run on ") + (n < files.count && n > 0 ? "\(n) of \(files.count) files" : "\(files.count) files")
+    }
+
+    /// With several files open, those already in the format and those a preset can't change are left out.
+    private func isTarget(_ file: OpenFile) -> Bool {
+        choice == .convert ? file.media.container != format(file.media.kind) : problem(choice, file) == nil
     }
 
     /// The changes to the image on screen, so the window can show them before they happen.
@@ -327,18 +333,21 @@ final class AppModel {
         guard let file = current, presetJob?.isActive != true else { return }
         let targets = runsOnAll && !combines ? files : [file]
         var started: [Job] = []
-        var problem: String?
+        var problem: String?, skipped: String?
         var done = 0
         for target in targets {
             let kind = target.media.kind
-            if choice == .convert, targets.count > 1, target.media.container == format(kind) { done += 1; continue }
+            if targets.count > 1, !isTarget(target) {
+                if choice == .convert { done += 1 } else { skipped = self.problem(choice, target) }
+                continue
+            }
             let title = choice == .convert ? "Convert to \(format(kind).title)" : title
             switch checkedPlan(target) {
             case let .success(plan): started.append(queue.add(plan, title: title))
             case let .failure(e): problem = e.reason
             }
         }
-        if let problem { refuse(problem) }
+        if let problem = problem ?? (started.isEmpty ? skipped : nil) { refuse(problem) }
         else if done > 0 { show(done == 1 ? "One file already has this format and was left out." : "\(done) files already have this format and were left out.") }
         animate(.base) {
             presetJob = started.count == 1 ? started.first : nil

@@ -40,11 +40,52 @@ import Testing
     Playhead: 12.0. Selection: none.
     """
 
-    @Test(.timeLimit(.minutes(3))) func typicalRequests() async throws {
-        let claude = ClaudeCode(executable: try #require(ClaudeCode.locate()), helper: Helper.url)
+    static let imageRequests: [Request] = [
+        .init(text: "make it a png") { p, _ in last(p)?.container == .png && last(p)?.picture.isEmpty == true },
+        .init(text: "Mach das Bild höchstens 2000 Pixel breit") { p, _ in last(p)?.width == 2000 && last(p)?.height == 1500 },
+        .init(text: "crop it to a square") { p, _ in last(p)?.width == 3024 && last(p)?.height == 3024 },
+        .init(text: "dreh es nach links") { p, _ in last(p)?.picture == [.rotate(270)] },
+        .init(text: "remove the location") { p, _ in last(p)?.stripsMetadata == true },
+        .init(text: "smaller than 500 KB please") { p, _ in last(p)?.limitBytes == 500_000 },
+        .init(text: "put all images into one PDF, A4") { p, _ in last(p)?.still?.page == .a4 && last(p)?.joined.count == 1 },
+        .init(text: "Mach aus beiden Bildern ein Video, jedes 5 Sekunden") { p, _ in last(p)?.duration == 10 && last(p)?.joined.count == 1 },
+        .init(text: "webp, at most 1000 pixels wide") { p, _ in last(p)?.container == .webp && last(p)?.width == 1000 },
+        .init(text: "remove the person in the background") { p, t in p.isEmpty && !t.isEmpty },
+    ]
+    static let mixedRequests: [Request] = [
+        .init(text: "save the picture at 12 seconds as a png") { p, _ in last(p)?.frames == .one && last(p)?.container == .png },
+        .init(text: "speichere jede Sekunde ein Bild") { p, _ in last(p)?.frames == .all && last(p)?.fps == 1 },
+        .init(text: "convert to webm") { p, _ in last(p)?.container == .webm },
+        .init(text: "nur den Ton, verlustfrei als FLAC") { p, _ in last(p)?.container == .flac },
+    ]
+
+    static let imageDetails = """
+    [Open files]
+    file_1: "IMG_2041.jpg" (current), JPEG image, 4032 × 3024, contains its location, 3.1 MB.
+    file_2: "logo.png", PNG image, 800 × 600, has see-through areas, 90 KB.
+    """
+
+    static func image(_ name: String, _ c: Container, _ w: Int, _ h: Int, _ size: Int64) -> MediaInfo {
+        MediaInfo(url: URL(fileURLWithPath: "/tmp/a/" + name), formats: [], duration: 0, size: size, video: nil, audio: [], textSubtitles: [],
+                  image: .init(format: c, formatName: c.title, width: w, height: h, hasTransparency: c == .png, isLossless: c == .png))
+    }
+
+    @Test(.timeLimit(.minutes(2))) func imageRequests() async throws {
+        try await ask(Self.imageRequests, about: Self.imageDetails, ["file_1": Self.image("IMG_2041.jpg", .jpeg, 4032, 3024, 3_100_000), "file_2": Self.image("logo.png", .png, 800, 600, 90_000)])
+    }
+
+    @Test(.timeLimit(.minutes(2))) func newVideoRequests() async throws { try await ask(Self.mixedRequests, about: Self.details, Self.videos) }
+
+    @Test(.timeLimit(.minutes(3))) func typicalRequests() async throws { try await ask(Self.requests, about: Self.details, Self.videos) }
+
+    static var videos: [String: MediaInfo] {
         var outro = PlanTests.media
         outro.url = URL(fileURLWithPath: "/tmp/a/outro.mov"); outro.duration = 5; outro.audio = []
-        let files = ["file_1": PlanTests.media, "file_2": outro]
+        return ["file_1": PlanTests.media, "file_2": outro]
+    }
+
+    func ask(_ requests: [Request], about details: String, _ files: [String: MediaInfo]) async throws {
+        let claude = ClaudeCode(executable: try #require(ClaudeCode.locate()), helper: Helper.url)
         final class Plans: @unchecked Sendable {
             private let lock = NSLock(); private var all: [String: [CheckedPlan]] = [:]
             func add(_ t: String, _ p: CheckedPlan) { lock.withLock { all[t, default: []].append(p) } }
@@ -56,12 +97,12 @@ import Testing
             catch { return .init(accepted: false, message: error.localizedDescription) }
         }
         try await withThrowingTaskGroup(of: String.self) { group in
-            var queue = Self.requests[...]
+            var queue = requests[...]
             func next() {
                 guard let r = queue.popFirst() else { return }
                 group.addTask {
                     let token = UUID().uuidString, c = Collector(), start = Date.now
-                    try await claude.send(Self.details + "\n\n[Message]\n" + r.text, model: "sonnet", effort: "medium", session: nil, socket: listener.path,
+                    try await claude.send(details + "\n\n[Message]\n" + r.text, model: "sonnet", effort: "medium", session: nil, socket: listener.path,
                                           token: token, capabilities: .init()) { c.add($0) }
                     let p = plans.get(token), good = r.good(p, c.text)
                     #expect(good, "\(r.text) → \(p.last?.plan.steps ?? []) \(c.text) \(String(describing: c.failure))")
