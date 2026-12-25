@@ -28,6 +28,7 @@ struct PlanCardView: View {
                 }
             }
             .disabled(card.job != nil)
+            if let checked = card.checked, checked.still == nil, checked.hasPictureEffects { Look(card: card, plan: checked) }
             if let checked = card.checked {
                 VStack(alignment: .leading, spacing: 2) {
                     Text((checked.frames == .all ? "\(checked.container.title) images" : checked.container.title) + " · " + Facts.line(checked)).contentTransition(.numericText())
@@ -57,6 +58,39 @@ struct PlanCardView: View {
     }
 }
 
+/// A video's current picture with the effects of the plan. Images show theirs in the window itself.
+private struct Look: View {
+    let card: PlanCard
+    let plan: CheckedPlan
+    @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var theme
+    @ViewState private var picture: NSImage?
+
+    private struct Key: Equatable { var plan: EditPlan; var time: Double? }
+    /// Follows the playhead, but not while it runs.
+    private var key: Key { Key(plan: card.plan, time: card.job != nil || app.player.isPlaying || app.current?.media != plan.input ? nil : (app.player.time * 5).rounded() / 5) }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.radii.control, style: .continuous)
+        ZStack {
+            shape.fill(theme.colors.controlFillHover)
+            if let picture { Image(nsImage: picture).resizable().interpolation(.high).clipShape(shape).id(ObjectIdentifier(picture)).transition(.opacity) }
+        }
+        .aspectRatio(CGFloat(plan.width) / CGFloat(max(1, plan.height)), contentMode: .fit)
+        .frame(maxHeight: 190).frame(maxWidth: .infinity)
+        .transition(Motion.presence(from: .top))
+        .task(id: key) {
+            // The old picture stays until the new one is ready.
+            guard key.time != nil || picture == nil, let tools = app.tools else { return }
+            try? await Task.sleep(for: .milliseconds(picture == nil ? 0 : 180))
+            if Task.isCancelled { return }
+            guard let new = await tools.look(plan, near: key.time ?? 0, height: 400), !Task.isCancelled else { return }
+            withAnimation(Motion.crossfade) { picture = OpenFile.image(new) }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Preview of the effects").accessibilityAddTraits(.isImage)
+    }
+}
+
 /// Steps enter one after another.
 private struct Enter: ViewModifier {
     let order: Int
@@ -80,6 +114,11 @@ private struct StepView: View {
                 case let .word(w): Text(w).font(theme.font(.body)).foregroundStyle(theme.colors.textPrimary).frame(minHeight: 22)
                 case let .value(text, parse, make):
                     ValueChip(card: card, text: text) { typed in parse(typed).map { card.replace(index, with: make($0)) } ?? false }
+                case let .colour(hex, make):
+                    // The system's colour field is unreadable this small, so it only takes the click.
+                    Capsule().fill(Self.colour(hex)).overlay(Capsule().strokeBorder(theme.colors.hairline)).frame(width: 34, height: 22)
+                        .overlay { ColorPicker("Colour", selection: Binding(get: { Self.colour(hex) }, set: { _ = card.replace(index, with: make(Self.hex($0))) }), supportsOpacity: false).labelsHidden().opacity(0.02) }
+                        .clipShape(Capsule())
                 case let .choice(text, options):
                     Menu { ForEach(options, id: \.0) { o in Button(o.0) { _ = card.replace(index, with: o.1) } } } label: { Text(text) }
                         .menuStyle(.borderlessButton).fixedSize().tint(theme.colors.textPrimary).font(theme.font(.label)).padding(.horizontal, 6).frame(height: 22)
@@ -93,6 +132,7 @@ private struct StepView: View {
         case word(String)
         case value(String, (String) -> Double?, (Double) -> Step)
         case choice(String, [(String, Step)])
+        case colour(String, (String) -> Step)
     }
 
     /// Reads `1:42`, `1:02:03.5`, `102` and `12,5`.
@@ -100,6 +140,15 @@ private struct StepView: View {
         let p = s.replacingOccurrences(of: ",", with: ".").split(separator: ":", omittingEmptySubsequences: false).map { Double($0.trimmingCharacters(in: .whitespaces)) }
         guard (1...3).contains(p.count), !p.contains(where: { $0 == nil || $0! < 0 }) else { return nil }
         return p.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
+    }
+
+    static func colour(_ s: String) -> Color {
+        guard let n = EffectCatalogue.color(.text(s)).flatMap({ Int($0.dropFirst(2), radix: 16) }) else { return .black }
+        return Color(.sRGB, red: Double(n >> 16) / 255, green: Double(n >> 8 & 255) / 255, blue: Double(n & 255) / 255)
+    }
+    static func hex(_ c: Color) -> String {
+        guard let n = NSColor(c).usingColorSpace(.sRGB) else { return "#000000" }
+        return String(format: "#%02X%02X%02X", Int((n.redComponent.clamped(0, 1) * 255).rounded()), Int((n.greenComponent.clamped(0, 1) * 255).rounded()), Int((n.blueComponent.clamped(0, 1) * 255).rounded()))
     }
 
     static func number(_ s: String) -> Double? {
@@ -154,6 +203,21 @@ private struct StepView: View {
         case let .slideshow(s): return [.word("Show each image for"), num(s, " s") { .slideshow(seconds: $0) }]
         case let .pdf(page):
             return [.word("Make a PDF, pages"), .choice(page == .fit ? "as large as the images" : page == .a4 ? "A4" : "Letter", [("as large as the images", .pdf(page: .fit)), ("A4", .pdf(page: .a4)), ("Letter", .pdf(page: .letter))])]
+        case let .effect(e):
+            func with(_ change: (inout Effect) -> Void) -> Step { var c = e; change(&c); return .effect(c) }
+            var out: [Part] = [.word(e.entry?.title ?? e.name)]
+            for (o, text) in e.details {
+                let named = e.details.count > 1 || o.unit.isEmpty
+                switch (o.value, e.options[o.key]) {
+                case let (.number, .number(v)?): out += (named ? [.word(o.title)] : []) + [num(v, o.unit) { v in with { $0.options[o.key] = .number(v) } }]
+                case let (.choice(all), _): out.append(.choice(text, all.map { c in (c.1, with { $0.options[o.key] = .text(c.0) }) }))
+                case (.color, _): out += [.word(o.title), .colour(text) { v in with { $0.options[o.key] = .text(v) } }]
+                default: out.append(.word("\(o.title) \(text)"))
+                }
+            }
+            if let s = e.start { out += [.word("from"), at(s) { v in with { $0.start = v } }] }
+            if let s = e.end { out += [.word("until"), at(s) { v in with { $0.end = v } }] }
+            return out
         default: return [.word(step.words(duration: 0) { card.infos[$0]?.name ?? $0 })]
         }
     }

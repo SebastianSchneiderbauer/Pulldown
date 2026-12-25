@@ -10,6 +10,7 @@ Answers to the open points in [design.md](design.md), 25 December 2026. Where th
 | Scene detection | Part of version 1, on the Mac itself |
 | Encoding | VideoToolbox only. No GPL parts in the bundled ffmpeg. |
 | Conversion | Comes first, for images, sound and video. See [conversions.md](conversions.md). |
+| Effects in the chat | A fixed catalogue with checked values. Claude never writes filter text. See [effects.md](effects.md). |
 | WebP and WebM | libwebp, libvpx and libopus (BSD) are linked into the bundled ffmpeg |
 | MP3 | LAME (LGPL) is linked into the bundled ffmpeg, which has no MP3 encoder of its own |
 | Licence | MIT for Pulldown's own code |

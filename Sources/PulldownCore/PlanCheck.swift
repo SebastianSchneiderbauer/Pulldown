@@ -50,7 +50,7 @@ public struct CheckedPlan: Sendable {
     /// Adds pictures between the existing ones until this many per second.
     public var smoothFPS: Double?
 
-    var hasPictureEffects: Bool { picture.contains { if case .effect = $0 { true } else { false } } }
+    public var hasPictureEffects: Bool { picture.contains { if case .effect = $0 { true } else { false } } }
     var effects: [EffectCatalogue.Entry] { plan.steps.compactMap { if case let .effect(e) = $0 { e.entry } else { nil } } }
     /// Light enough to run beside an encode.
     public var isLight: Bool { isCopy || (still != nil && still?.seconds == nil) || frames == .one }

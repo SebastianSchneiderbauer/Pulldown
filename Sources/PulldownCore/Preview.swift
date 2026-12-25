@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import ImageIO
 
 /// AVKit can't play every file ffmpeg reads. For those, a small preview copy is made.
 extension Toolchain {
@@ -46,6 +47,42 @@ extension Toolchain {
         guard r.status == 0 else { throw ProbeError("A preview of \(m.name) couldn’t be made. Presets still work.") }
         try FileManager.default.moveItem(at: partial, to: ready)
         return ready
+    }
+
+    /// One picture of a video as it will look, at the time closest to `time` that the edit changes.
+    public func look(_ p: CheckedPlan, near time: Double, height limit: Int) async -> CGImage? {
+        guard p.hasPictureEffects, p.input.video != nil, let first = p.kept.first else { return nil }
+        var spans = p.kept
+        let parts = p.picture.compactMap { op -> TimeSpan? in
+            guard case let .effect(c) = op, c.windows != nil else { return nil }
+            return TimeSpan(c.effect.start ?? 0, c.effect.end ?? p.input.duration)
+        }
+        let everywhere = p.picture.contains { if case let .effect(c) = $0 { c.windows == nil } else { false } }
+        if !everywhere { spans = spans.flatMap { k in parts.map { TimeSpan(max(k.start, $0.start), min(k.end, $0.end)) } }.filter { $0.length > 0 } }
+        let t = spans.contains { $0.start <= time && time < $0.end } ? time : (spans.first ?? first).start + (spans.first ?? first).length / 2
+
+        var one = p
+        one.frames = .one
+        one.isGIF = false
+        one.container = .png
+        one.kept = [TimeSpan(max(0, min(t, p.input.duration - 0.1)), p.input.duration)]
+        one.joined = []; one.sounds = []
+        one.keepsAudio = false; one.copiesVideo = false
+        one.reversed = false; one.smoothFPS = nil
+        one.speed = 1; one.fadeIn = 0; one.fadeOut = 0
+        one.picture = p.picture.compactMap { op in
+            guard case var .effect(c) = op, c.windows != nil else { return op }
+            guard (c.effect.start ?? 0) <= t, t < (c.effect.end ?? .infinity) else { return nil }
+            c.windows = nil
+            return .effect(c)
+        }
+        let k = min(1, Double(limit) / Double(p.height))
+        one.width = max(2, Int(Double(p.width) * k)); one.height = max(2, Int(Double(p.height) * k))
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("pulldown-look-\(UUID().uuidString.prefix(8)).png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard let r = try? await ChildProcess().run(ffmpeg, Arguments.build(one, output: file)), r.status == 0, let data = try? Data(contentsOf: file),
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
     }
 
     /// Keeps the newest previews and drops the rest, so the cache stays below about 4 GB.

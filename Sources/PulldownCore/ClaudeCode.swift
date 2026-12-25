@@ -180,11 +180,21 @@ enum Instructions {
         - "1080p" is a scale with height 1080 for a landscape video, and width 1080 for a portrait one. Don't make a video larger unless asked.
         - To make a landscape video portrait or square, crop the middle: calculate x, y, width and height from the resolution.
         - Shot changes, if listed, are where one shot ends and the next begins. Use them when the person speaks of scenes, shots or clips.
-        - Images only take scale, crop, rotate, encode, remove_metadata, pdf, slideshow and join, and become jpeg, png, heic, webp, avif, tiff, bmp, ico, gif or pdf. To change the format, set the container and leave the steps empty. The steps run in the given order, and crop counts in the picture as it is at that point.
+        - Anything about looks or sound character is an effect step: colours, light, contrast, blur, sharpness, noise, old film, cartoon, dream, night, bass, echo, clearer voice and so on. Never answer that colours, looks or sound can't be changed. Combine several effects for a style, usually two to four, and choose the values yourself with taste; the person can change every value on the card. Picture effects show a preview picture there, sound effects have none.
+        - Effects run in the given order together with scale, crop and rotate. start and end limit an effect to a part of the original file; leave them out for everything. Effects marked [whole file] can't be limited. To change a value over time, use several parts.
+        - "Shift the colours" is hue with h, such as 40. "Brighter" is adjust with brightness around 0.1, "more colourful" is vibrance or hue with s, "warmer" is colortemperature below 6500 and "cooler" above, "make the greens blue" is huesaturation. "Old film" is curves with preset vintage, grain and vignette. A deeper or higher voice is pitch.
+        - Slow motion looks smoother with smooth_motion after speed. Playing backwards is the effect reverse and takes the sound along.
+        - You can't pick out things in the picture: effects cover all of it, or one colour range. Text, pictures over the video, and removing or moving objects aren't possible.
+        - Images only take scale, crop, rotate, effect, encode, remove_metadata, pdf, slideshow and join, and become jpeg, png, heic, webp, avif, tiff, bmp, ico, gif or pdf. To change the format, set the container and leave the steps empty. The steps run in the given order, and crop counts in the picture as it is at that point.
         - Each image keeps its own file, so one plan changes one image. Only join with pdf or slideshow puts several into one file. If several images are open and the person wants the same change on all, propose it for the current one and say that the buttons below the image do it for all at once.
         - A smaller image: encode with size_ratio 0.5. A maximum size: encode with target_mb, where 500 KB is 0.5. Both need jpeg, heic, webp or avif; for a png choose webp if it has see-through areas and jpeg otherwise. "At most 2000 pixels" is a scale of the longest side, never larger than the original.
         - remove_metadata takes out location, camera and author; it also works on videos.
         - Selection is the part between the trim handles, playhead is the current position. Use them for "here", "this part" and "from now on".
+        - Only use the effects and options listed here, with values in the given range.
+
+        Effects
+        \(EffectCatalogue.guide)
+
         \(c.x264 ? "- Quality best is available: it uses x264, is slow and makes smaller files." : "- Quality best isn't available on this Mac.")
         """
     }

@@ -146,6 +146,10 @@ import Testing
                 #expect(Self.pixel(out, 0.125, 0.125)[3] == 255, "\(name)")
             }
         }
+        // A border is solid, also where the image is see-through.
+        let framed = try await Stills.effects([.init(effect: Effect("frame_border", ["size": .number(20), "color": .text("#FF0000")]))], on: ConvertTests.corners(alpha: true), tools: Self.tools)
+        #expect(Self.pixel(framed, 0.98, 0.98)[3] == 255)
+        #expect(Self.pixel(framed, 0.98, 0.98)[0] > 200 && Self.pixel(framed, 0.875, 0.875)[3] == 0)
         let turned = try await Stills.effects([.init(effect: Effect("hue", ["h": .number(120)]))], on: ConvertTests.corners(), tools: Self.tools)
         #expect(Self.pixel(turned, 0.125, 0.125)[0] < 40) // red is gone
         let same = try await Stills.effects([.init(effect: Effect("adjust", ["contrast": .number(1)]))], on: ConvertTests.corners(alpha: true), tools: Self.tools)

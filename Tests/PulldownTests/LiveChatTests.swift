@@ -59,6 +59,34 @@ import Testing
         .init(text: "nur den Ton, verlustfrei als FLAC") { p, _ in last(p)?.container == .flac },
     ]
 
+    static func has(_ p: [CheckedPlan], _ any: String...) -> Bool {
+        last(p)?.plan.steps.contains { if case let .effect(e) = $0 { any.contains(e.name) } else { false } } == true
+    }
+    static let effectRequests: [Request] = [
+        .init(text: "color shift it") { p, _ in has(p, "hue", "huesaturation", "colour_fringe") },
+        .init(text: "verschieb die Farben ins Blaue") { p, _ in has(p, "hue", "colorbalance", "colortemperature", "colorize", "huesaturation") },
+        .init(text: "make it look like an old film") { p, _ in has(p, "grain", "curves", "sepia") && has(p, "vignette", "curves", "monochrome") },
+        .init(text: "brighter and more contrast") { p, _ in has(p, "adjust", "curves", "exposure") },
+        .init(text: "black and white, but only from 0:10 to 0:20") { p, _ in
+            last(p)?.picture.contains { if case let .effect(c) = $0 { c.windows == [TimeSpan(10, 20)] } else { false } } == true },
+        .init(text: "spiel es rückwärts ab, nur die ersten 10 Sekunden") { p, _ in last(p)?.reversed == true && last(p)?.duration == 10 },
+        .init(text: "smooth slow motion, half speed") { p, _ in last(p)?.speed == 0.5 && last(p)?.smoothFPS != nil },
+        .init(text: "make my voice deeper and remove the background noise") { p, _ in has(p, "pitch") && has(p, "denoise_sound") && last(p)?.copiesVideo == true },
+        .init(text: "blur everything, really strongly") { p, _ in has(p, "blur") },
+        .init(text: "make it look like a cyberpunk night") { p, _ in last(p)?.hasPictureEffects == true },
+        .init(text: "write my name into the video") { p, t in p.isEmpty && !t.isEmpty },
+    ]
+    static let imageEffectRequests: [Request] = [
+        .init(text: "shift the colors by 90 degrees") { p, _ in has(p, "hue", "huesaturation") },
+        .init(text: "mach den grünen Hintergrund durchsichtig") { p, _ in has(p, "colorkey") && last(p)?.container.holdsTransparency == true },
+        .init(text: "warmer, a bit sharper, and as webp") { p, _ in has(p, "colortemperature", "colorbalance") && has(p, "sharpen", "clarity") && last(p)?.container == .webp },
+        .init(text: "make it a pixel art thing") { p, _ in has(p, "pixelize") },
+    ]
+    @Test(.timeLimit(.minutes(2))) func effects() async throws { try await ask(Self.effectRequests, about: Self.details, Self.videos) }
+    @Test(.timeLimit(.minutes(2))) func imageEffects() async throws {
+        try await ask(Self.imageEffectRequests, about: Self.imageDetails, ["file_1": Self.image("IMG_2041.jpg", .jpeg, 4032, 3024, 3_100_000), "file_2": Self.image("logo.png", .png, 800, 600, 90_000)])
+    }
+
     static let imageDetails = """
     [Open files]
     file_1: "IMG_2041.jpg" (current), JPEG image, 4032 × 3024, contains its location, 3.1 MB.

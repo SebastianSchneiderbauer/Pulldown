@@ -107,7 +107,8 @@ public enum EffectCatalogue {
 
     private static let colors = ["black": "000000", "white": "FFFFFF", "red": "FF0000", "green": "00FF00", "blue": "0000FF", "yellow": "FFFF00",
                                  "cyan": "00FFFF", "magenta": "FF00FF", "orange": "FFA500", "gray": "808080", "grey": "808080", "pink": "FFC0CB", "purple": "800080", "brown": "A52A2A"]
-    static func color(_ v: EffectValue) -> String? {
+    /// `0xRRGGBB`, from a name or #RRGGBB.
+    public static func color(_ v: EffectValue) -> String? {
         guard case let .text(t) = v else { return nil }
         let s = t.lowercased()
         let hex = colors[s] ?? (s.hasPrefix("#") ? String(s.dropFirst()) : s.hasPrefix("0x") ? String(s.dropFirst(2)) : s)
@@ -272,11 +273,11 @@ public enum EffectCatalogue {
             return ["rotate=a=\(Format.number(a, places: 6))", "crop=\(max(1, Int(w / k))):\(max(1, Int(h / k)))", "scale=\(c.width):\(c.height):flags=lanczos"]
         },
         e("box", "Box", .picture, [n("x", "from the left", 0, 20000, " px", whole: true, 0), n("y", "from the top", 0, 20000, " px", whole: true, 0),
-                                   n("width", "width", 1, 20000, " px", whole: true), n("height", "height", 1, 20000, " px", whole: true), tint("color", "colour", "black")]) { v, c in
-            ["drawbox=x=\(v.text("x")!):y=\(v.text("y")!):w=\(v.has("width") ? v.text("width")! : "iw"):h=\(v.has("height") ? v.text("height")! : "ih"):color=\(v.text("color")!):t=fill"]
+                                   n("width", "width", 1, 20000, " px", whole: true), n("height", "height", 1, 20000, " px", whole: true), tint("color", "colour", "black")], alpha: .moves) { v, c in
+            ["drawbox=x=\(v.text("x")!):y=\(v.text("y")!):w=\(v.has("width") ? v.text("width")! : "iw"):h=\(v.has("height") ? v.text("height")! : "ih"):color=\(v.text("color")!):t=fill:replace=1"]
         },
-        e("frame_border", "Border", .picture, [n("size", "width", 1, 2000, " px", whole: true, 20), tint("color", "colour", "white")], bare: true) { v, _ in
-            ["drawbox=x=0:y=0:w=iw:h=ih:color=\(v.text("color")!):t=\(v.text("size")!)"]
+        e("frame_border", "Border", .picture, [n("size", "width", 1, 2000, " px", whole: true, 20), tint("color", "colour", "white")], bare: true, alpha: .moves) { v, _ in
+            ["drawbox=x=0:y=0:w=iw:h=ih:color=\(v.text("color")!):t=\(v.text("size")!):replace=1"]
         },
         e("denoise", "Less picture noise", .picture, [n("strength", "strength", 1, 15, "", 3)], bare: true, slow: true) { v, _ in ["nlmeans=s=\(v.text("strength")!):p=5:r=9"] },
         e("smooth_skin", "Smooth surfaces", .picture, [n("radius", "radius", 0.5, 30, " px", 6), n("strength", "strength", 0.01, 0.5, "", 0.08)], bare: true) { v, _ in

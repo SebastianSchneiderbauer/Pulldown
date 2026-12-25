@@ -211,11 +211,12 @@ final class ChatModel {
             var out = [i.format == .jpeg ? "Turn it into a PNG" : "Turn it into a JPEG"]
             if max(i.width, i.height) > 2200 { out.append("Make it 2000 pixels wide") }
             if app.files.count > 1 { out.append("Put all images into one PDF") }
-            return out + ["Crop it to a square", "Make it smaller than 500 KB"].prefix(3 - out.count)
+            return out + ["Make it look like an old photo", "Crop it to a square", "Make it smaller than 500 KB"].prefix(3 - out.count)
         }
-        if m.video == nil { return ["Turn it into an MP3", "Cut the last 10 seconds", "Fade out at the end"].filter { m.duration > 15 || !$0.contains("10") } }
+        if m.video == nil { return ["Remove the background noise", "Turn it into an MP3", "Cut the last 10 seconds", "Fade out at the end"].filter { m.duration > 15 || !$0.contains("10") }.prefix(3).map { $0 } }
         var out: [String] = []
         if m.duration > 20 { out.append("Cut the last 10 seconds") }
+        out.append("Make it look like an old film")
         if let v = m.video, v.width > v.height { out.append("Crop it to portrait for a story") }
         if m.size > 25_000_000 { out.append("Make it fit into 25 MB") }
         if m.hasAudio { out.append("Remove the sound") }
