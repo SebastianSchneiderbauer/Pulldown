@@ -9,6 +9,8 @@ Answers to the open points in [design.md](design.md), 25 December 2026. Where th
 | Edit plans in the chat | Two modes: Normal asks before every run, Auto runs a checked plan at once |
 | Scene detection | Part of version 1, on the Mac itself |
 | Encoding | VideoToolbox only. No GPL parts in the bundled ffmpeg. |
+| Conversion | Comes first, for images, sound and video. See [conversions.md](conversions.md). |
+| WebP and WebM | libwebp, libvpx and libopus (BSD) are linked into the bundled ffmpeg |
 | MP3 | LAME (LGPL) is linked into the bundled ffmpeg, which has no MP3 encoder of its own |
 | Licence | MIT for Pulldown's own code |
 | Look | ZFight's layout, type and greys, with Pulldown's orange as the only accent |

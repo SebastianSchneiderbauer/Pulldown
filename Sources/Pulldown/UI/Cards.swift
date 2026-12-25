@@ -128,18 +128,18 @@ struct AboutView: View {
             Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "in development")").font(theme.font(.caption)).foregroundStyle(theme.colors.textSecondary)
             ScrollView {
                 VStack(alignment: .leading, spacing: theme.spacing.m) {
-                    Text("Pulldown is released under the MIT licence.\n\nThis software uses code of FFmpeg (https://ffmpeg.org) licensed under the LGPLv2.1, and LAME (https://lame.sourceforge.io) licensed under the LGPL. Both run as a separate, unmodified program that you can replace with your own in Settings.\n\nThe chat runs the Claude Code installed on this Mac. Pulldown is not made or endorsed by Anthropic.")
+                    Text("Pulldown is released under the MIT licence.\n\nThis software uses code of FFmpeg (https://ffmpeg.org) licensed under the LGPLv2.1, LAME (https://lame.sourceforge.io) licensed under the LGPL, and libwebp, libvpx and Opus under BSD licences. All of it runs as a separate, unmodified program that you can replace with your own in Settings.\n\nThe chat runs the Claude Code installed on this Mac. Pulldown is not made or endorsed by Anthropic.")
                     ForEach(Self.documents, id: \.0) { title, text in DisclosureGroup(title) { Text(text).font(.system(size: 10, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading) } }
                 }
                 .font(theme.font(.caption)).foregroundStyle(theme.colors.textSecondary).textSelection(.enabled).padding(.horizontal, theme.spacing.xl)
             }
-            Button("Source of FFmpeg and LAME as used here") { NSWorkspace.shared.open(URL(string: "https://github.com/SebastianSchneiderbauer/Pulldown/releases")!) }.buttonStyle(PButtonStyle(compact: true)).padding(.bottom, theme.spacing.l)
+            Button("Source of FFmpeg and its libraries as used here") { NSWorkspace.shared.open(URL(string: "https://github.com/SebastianSchneiderbauer/Pulldown/releases")!) }.buttonStyle(PButtonStyle(compact: true)).padding(.bottom, theme.spacing.l)
         }
         .frame(width: 420).frame(maxHeight: .infinity).background(theme.colors.window).ignoresSafeArea()
     }
     static let documents: [(String, String)] = {
         guard let folder = Bundle.main.resourceURL?.appendingPathComponent("licences") else { return [] }
-        return [("Build settings", "build-settings.txt"), ("FFmpeg licence", "FFmpeg-LGPL-2.1.txt"), ("LAME licence", "LAME-LGPL.txt")]
+        return [("Build settings", "build-settings.txt"), ("FFmpeg licence", "FFmpeg-LGPL-2.1.txt"), ("LAME licence", "LAME-LGPL.txt"), ("libwebp licence", "libwebp-BSD.txt"), ("libvpx licence", "libvpx-BSD.txt"), ("Opus licence", "Opus-BSD.txt")]
             .compactMap { t, f in (try? String(contentsOf: folder.appendingPathComponent(f), encoding: .utf8)).map { (t, $0) } }
     }()
 }

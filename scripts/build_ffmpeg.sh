@@ -67,7 +67,7 @@ make -j"$JOBS"
 make install
 
 cd "$WORK/libvpx-$VPX_VERSION"
-./configure --prefix="$WORK/prefix" --target=arm64-darwin24-gcc --enable-pic --disable-shared --enable-static \
+./configure --prefix=../prefix --target=arm64-darwin24-gcc --enable-pic --disable-shared --enable-static \
   --disable-examples --disable-tools --disable-docs --disable-unit-tests --enable-vp9-highbitdepth
 make -j"$JOBS"
 make install
