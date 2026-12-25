@@ -70,16 +70,19 @@ import Testing
     }
 
     @Test func everyPresetMakesAValidPlan() throws {
-        for kind in PresetKind.allCases {
-            let p = Presets.plan(kind, PresetOptions(), input: "file_1", media: PlanTests.media, trim: TimeSpan(5, 50))
+        for kind in PresetKind.fitting(.video) {
+            let p = Presets.plan(kind, PresetOptions(), input: "file_1", media: PlanTests.media, trim: TimeSpan(5, 50), playhead: 20)
             #expect(throws: Never.self, "\(kind)") { try PlanCheck.check(p, files: files) }
         }
     }
 
-    @Test func suggestsContainerForMKV() {
+    @Test func convertCopiesWhatFits() throws {
         var m = PlanTests.media
-        m.formats = ["matroska", "webm"]
-        #expect(Presets.suggested(m).first == .container)
+        m.formats = ["matroska", "webm"]; m.url = URL(fileURLWithPath: "/tmp/a/film.mkv")
+        let p = try PlanCheck.check(Presets.convert(to: .mp4, PresetOptions(), input: "f", media: m), files: ["f": m])
+        #expect(p.isCopy && Presets.format(PresetOptions(), for: m) == .mp4)
+        #expect(Presets.format(PresetOptions(), for: PlanTests.media) == .mov)
+        #expect(try PlanCheck.check(Presets.convert(to: .webm, PresetOptions(), input: "f", media: m), files: ["f": m]).codec == .vp9)
     }
 
     @Test func words() {

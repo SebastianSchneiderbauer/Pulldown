@@ -22,7 +22,7 @@ public final class Job: Identifiable {
     public var isActive: Bool { state == .waiting || state == .running }
 }
 
-/// One encode at a time. Jobs that only copy streams may run beside it.
+/// One encode at a time. Jobs that only copy streams, and images, may run beside it.
 @MainActor @Observable
 public final class JobQueue {
     public private(set) var jobs: [Job] = []
@@ -64,10 +64,10 @@ public final class JobQueue {
 
     private func advance() {
         let running = jobs.filter { $0.state == .running }
-        var encoding = running.contains { !$0.plan.isCopy }
-        var copies = running.count { $0.plan.isCopy }
+        var encoding = running.contains { !$0.plan.isLight }
+        var copies = running.count { $0.plan.isLight }
         for job in jobs where job.state == .waiting {
-            if job.plan.isCopy {
+            if job.plan.isLight {
                 guard copies < 3 else { continue }
                 copies += 1
             } else {
@@ -91,7 +91,7 @@ public final class JobQueue {
                 } log: { text in Task { @MainActor in job?.log = text } }
                 guard let job else { return }
                 job.output = url
-                job.outputSize = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
+                job.outputSize = Output.size(url)
             } catch is CancellationError { state = .cancelled }
             catch { state = .failed(error.localizedDescription) }
             guard let self, let job else { return }
@@ -127,6 +127,7 @@ public enum Runner {
         guard FileManager.default.isWritableFile(atPath: folder.path) else {
             throw JobError(errorDescription: "Pulldown can’t save into “\(folder.lastPathComponent)”. Move the file to another folder and try again.")
         }
+        if plan.still != nil { return try await Stills.run(plan, tools: tools, progress: progress, log: log) }
         var scale = 1.0
         var plan = plan
         for attempt in 1...6 {
@@ -134,6 +135,7 @@ public enum Runner {
             let partial = Output.partial(plan)
             Output.register(partial)
             defer { Output.discard(partial) }
+            if plan.frames == .all { try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: false) }
             let args = Arguments.build(plan, output: partial, rateScale: scale)
             let length = plan.duration
             let result = try await ChildProcess().run(tools.ffmpeg, args) { line in
@@ -142,7 +144,7 @@ public enum Runner {
             log("ffmpeg " + args.joined(separator: " ") + "\n\n" + result.errors)
             try Task.checkCancellation()
             guard result.status == 0 else { throw JobError(errorDescription: reason(result.errors)) }
-            let size = Int64((try? partial.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            let size = Output.size(partial) ?? 0
             guard size > 0 else { throw JobError(errorDescription: "ffmpeg wrote an empty file.") }
             if let limit = plan.limitBytes, size > limit {
                 // The hardware encoder treats the bit rate as a wish. Ask for less and try again.
@@ -154,6 +156,7 @@ public enum Runner {
                 }
                 continue
             }
+            if plan.frames == .one, plan.container != .png { try await Stills.convert(partial, to: plan.container, tools: tools) }
             return try Output.finish(partial, plan)
         }
         throw JobError(errorDescription: "The video doesn’t fit into this size. Choose a larger limit or a shorter part.")

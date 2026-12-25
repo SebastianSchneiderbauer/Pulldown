@@ -207,6 +207,12 @@ final class ChatModel {
 
     var suggestions: [String] {
         guard let m = app.current?.media else { return [] }
+        if let i = m.image {
+            var out = [i.format == .jpeg ? "Turn it into a PNG" : "Turn it into a JPEG"]
+            if max(i.width, i.height) > 2200 { out.append("Make it 2000 pixels wide") }
+            if app.files.count > 1 { out.append("Put all images into one PDF") }
+            return out + ["Crop it to a square", "Make it smaller than 500 KB"].prefix(3 - out.count)
+        }
         if m.video == nil { return ["Turn it into an MP3", "Cut the last 10 seconds", "Fade out at the end"].filter { m.duration > 15 || !$0.contains("10") } }
         var out: [String] = []
         if m.duration > 20 { out.append("Cut the last 10 seconds") }
@@ -387,6 +393,10 @@ final class ChatModel {
     private func context() -> String {
         guard let file = app.current else { return "[No file is open]" }
         var lines = ["[Open files]"] + app.files.map { $0.details(current: $0.id == file.id) }
+        if file.media.image != nil {
+            if let card = activeCard, let data = try? JSONEncoder().encode(card.plan) { lines.append("The plan on screen, including changes the person made by hand: " + String(decoding: data, as: UTF8.self)) }
+            return lines.joined(separator: "\n")
+        }
         let trim = file.isTrimmed ? "\(Format.number(file.trim.start)) to \(Format.number(file.trim.end))" : "none"
         lines.append("Playhead: \(Format.number(app.player.time)). Selection: \(trim).")
         if let card = activeCard, let data = try? JSONEncoder().encode(card.plan) {

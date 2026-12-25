@@ -31,12 +31,18 @@ extension Step {
         case let .encode(e):
             if let mb = e.targetMB { return "Fit into \(Format.number(mb)) MB" }
             var parts: [String] = []
-            if let c = e.codec { parts.append(c == .hevc ? "HEVC" : "H.264") }
+            if let c = e.codec { parts.append(MediaInfo.codecName(c.rawValue)) }
             if let r = e.sizeRatio { parts.append("about \(Int((r * 100).rounded())) % of the size") }
             else if let q = e.quality { parts.append("\(q.title.lowercased()) quality") }
+            if let k = e.audioKbps { parts.append("sound at \(Format.number(k)) kbit/s") }
             if let f = e.fps { parts.append("\(Format.number(f)) fps") }
             return "Encode" + (parts.isEmpty ? "" : " as " + parts.joined(separator: ", "))
         case let .gif(w, f): return "GIF, \(w ?? 480) pixels wide, \(Format.number(f ?? 12)) fps"
+        case let .frame(at): return "Save the frame at \(Format.time(at))"
+        case let .frames(f): return f.map { "Save \(Format.number($0)) frames per second" } ?? "Save every frame"
+        case let .slideshow(s): return "Show each image for \(Format.number(s)) s"
+        case let .pdf(page): return page == .fit ? "PDF, pages as large as the images" : "PDF on \(page == .a4 ? "A4" : "Letter")"
+        case .removeMetadata: return "Remove location and camera details"
         }
     }
 }

@@ -34,7 +34,7 @@ enum Fixtures {
     }
     static func silent(_ name: String = "screen.mov") async throws -> URL { try await make(name, picture + ["-t", "4"] + h264) }
     static func webm() async throws -> URL {
-        // No VP9 encoder in the bundled build, so MJPEG and FLAC in MKV stand in for "AVKit can't play this".
+        // MJPEG and FLAC in MKV stand in for "AVKit can't play this": quick to make.
         try await make("odd.mkv", picture + sound + ["-t", "4", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-c:a", "flac"])
     }
     static func audio() async throws -> URL { try await make("song.m4a", sound + ["-t", "5", "-c:a", "aac"]) }

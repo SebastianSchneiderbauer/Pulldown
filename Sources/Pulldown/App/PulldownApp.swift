@@ -143,6 +143,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         guard !(window?.firstResponder is NSText), mods.subtracting(.shift).isEmpty, let file = app.current else { return false }
+        if file.media.image != nil {
+            switch event.keyCode {
+            case 123, 124:
+                guard let i = app.files.firstIndex(where: { $0.id == file.id }) else { return false }
+                let next = i + (event.keyCode == 124 ? 1 : -1)
+                if app.files.indices.contains(next) { app.select(app.files[next]) }
+            case 36, 76: app.run()
+            default: return false
+            }
+            return true
+        }
         switch event.keyCode {
         case 49: app.player.toggle()
         case 123, 124:
@@ -173,9 +184,14 @@ struct AppCommands: Commands {
             Button("Run") { app.run() }.keyboardShortcut(.return, modifiers: .command).disabled(app.current == nil)
             Button("Stop all jobs") { app.queue.cancelAll() }.keyboardShortcut(".").disabled(app.queue.active.isEmpty)
             Divider()
-            ForEach(Array(PresetKind.allCases.enumerated()), id: \.element) { i, kind in
-                Button(kind.title) { app.choose(.builtIn(kind)) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+            let kind = app.current?.media.kind ?? .video
+            Menu("Convert to") {
+                ForEach(Presets.formats(kind), id: \.self) { c in Button(c.title) { app.choose(c, for: kind) }.disabled(app.problem(c, kind) != nil) }
+            }
+            .disabled(app.current == nil)
+            ForEach(Array(PresetKind.fitting(kind).enumerated()), id: \.element) { i, preset in
+                Button(preset.title) { app.choose(.builtIn(preset)) }
+                    .keyboardShortcut(i < 9 ? KeyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command) : nil)
                     .disabled(app.current == nil)
             }
             if !app.savedPresets.isEmpty {
@@ -183,8 +199,8 @@ struct AppCommands: Commands {
                 ForEach(app.savedPresets) { p in Button(p.name) { app.choose(.saved(p.id)) }.disabled(app.current == nil) }
             }
             Divider()
-            Button("Start the trim here") { animate(.base) { app.setTrim(start: app.player.time) } }.disabled(app.current == nil)
-            Button("End the trim here") { animate(.base) { app.setTrim(end: app.player.time) } }.disabled(app.current == nil)
+            Button("Start the trim here") { animate(.base) { app.setTrim(start: app.player.time) } }.disabled(app.current == nil || app.current?.media.image != nil)
+            Button("End the trim here") { animate(.base) { app.setTrim(end: app.player.time) } }.disabled(app.current == nil || app.current?.media.image != nil)
             Button("Keep everything") { app.resetTrim() }.disabled(app.current?.isTrimmed != true)
             Button("Find scenes") { if let t = app.tools { app.current?.findScenes(t) } }.disabled(app.current?.media.video == nil || app.current?.scenes != nil)
             Button("Save as preset…") { if let f = app.current { app.offerSaving(app.plan(f), name: app.title) } }.disabled(app.current == nil)

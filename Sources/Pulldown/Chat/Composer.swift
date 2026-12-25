@@ -18,7 +18,7 @@ struct Composer: View {
             VStack(alignment: .leading, spacing: theme.spacing.s) {
                 if let file = app.current {
                     HStack(spacing: 6) {
-                        if let poster = file.poster { Image(nsImage: poster).resizable().aspectRatio(contentMode: .fill).frame(width: 24, height: 16).clipShape(RoundedRectangle(cornerRadius: 3)) }
+                        if let poster = file.icon { Image(nsImage: poster).resizable().aspectRatio(contentMode: .fill).frame(width: 24, height: 16).clipShape(RoundedRectangle(cornerRadius: 3)) }
                         else { Image(systemName: "waveform").font(.system(size: 10)) }
                         Text(file.media.name).font(theme.font(.caption)).lineLimit(1).truncationMode(.middle)
                     }

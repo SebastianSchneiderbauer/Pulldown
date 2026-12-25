@@ -4,7 +4,7 @@ import PulldownCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum PresetChoice: Hashable { case builtIn(PresetKind), saved(UUID) }
+enum PresetChoice: Hashable { case convert, builtIn(PresetKind), saved(UUID) }
 
 struct Notice: Identifiable, Equatable {
     let id = UUID()
@@ -28,8 +28,8 @@ final class AppModel {
     /// Where in the window the last file was dropped. The poster grows out of this point.
     private(set) var dropPoint: CGPoint?
 
-    var choice: PresetChoice = .builtIn(.playAnywhere)
-    /// False while Pulldown's own suggestion is selected.
+    var choice: PresetChoice = .convert
+    /// False until something else than converting was chosen, or a format was clicked.
     var choseByHand = false
     var allFiles = true
     var savedPresets: [SavedPreset] = PresetStore.load()
@@ -41,6 +41,7 @@ final class AppModel {
     var chatOpen = false
     var queueOpen = false
     var showsAllPresets = false
+    var showsAllFormats = false
     var notice: Notice?
     var highlightedStep: Step?
 
@@ -60,19 +61,34 @@ final class AppModel {
 
     var current: OpenFile? { files.first { $0.id == currentID } }
 
-    static let types: [UTType] = [.movie, .audio, .gif, UTType(filenameExtension: "mkv") ?? .movie, UTType(filenameExtension: "webm") ?? .movie]
+    static let types: [UTType] = [.image, .movie, .audio, .gif, .folder, UTType(filenameExtension: "mkv") ?? .movie, UTType(filenameExtension: "webm") ?? .movie]
 
     func openPanel(adding: Bool = false) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = Self.types
         panel.allowsOtherFileTypes = true
         panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
         if panel.runModal() == .OK { open(panel.urls, adding: adding) }
+    }
+
+    /// A folder stands for the files in it that Pulldown can open, by name.
+    private static func expand(_ urls: [URL]) -> [URL] {
+        urls.flatMap { url -> [URL] in
+            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return [url] }
+            let inside = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.contentTypeKey], options: .skipsHiddenFiles)) ?? []
+            return inside.filter { file in
+                guard let type = try? file.resourceValues(forKeys: [.contentTypeKey]).contentType else { return false }
+                return types.contains { $0 != .folder && type.conforms(to: $0) }
+            }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        }
     }
 
     /// Opens files. They replace the open ones, unless `adding`.
     func open(_ urls: [URL], at point: CGPoint? = nil, adding: Bool = false) {
-        let urls = urls.filter { url in !adding || !files.contains { $0.media.url == url } }
+        let found = Self.expand(urls)
+        if found.isEmpty, !urls.isEmpty { show("There is nothing in this folder that Pulldown can open."); return }
+        let urls = found.filter { url in !adding || !files.contains { $0.media.url == url } }
         guard let tools else { show(toolsProblem ?? ""); return }
         guard !urls.isEmpty else { return }
         openTask?.cancel()
@@ -84,9 +100,18 @@ final class AppModel {
             for url in urls {
                 do {
                     let media = try await tools.probe(url)
-                    let poster = await tools.frame(media, at: 0, height: min(1080, media.video?.height ?? 0)).flatMap(NSImage.init(data:))
+                    let file: OpenFile
+                    if media.image != nil {
+                        // Only a small copy for now. The window loads the large one when the image is shown.
+                        let small = await Stills.preview(media, side: 180)
+                        file = OpenFile(id: "file_\(nextID)", media: media, poster: nil)
+                        file.thumbnail = small.map(OpenFile.image)
+                    } else {
+                        let poster = await tools.frame(media, at: 0, height: min(1080, media.video?.height ?? 0)).flatMap(NSImage.init(data:))
+                        file = OpenFile(id: "file_\(nextID)", media: media, poster: poster)
+                    }
                     if Task.isCancelled { return }
-                    opened.append(OpenFile(id: "file_\(nextID)", media: media, poster: poster))
+                    opened.append(file)
                     nextID += 1
                 } catch { problem = error.localizedDescription }
             }
@@ -108,15 +133,19 @@ final class AppModel {
     func select(_ file: OpenFile) {
         guard currentID != file.id else { return }
         menu.close()
+        let before = current
         animate(.spatial) {
             currentID = file.id
             presetJob = nil
             showsAllPresets = false
+            showsAllFormats = false
             if !choseByHand || problem(choice, file) != nil {
-                choice = .builtIn(Presets.suggested(file.media)[0])
+                choice = .convert
                 choseByHand = false
             }
         }
+        file.showPicture()
+        before?.hidePicture()
         player.load(file.playable)
         updateKept()
     }
@@ -179,6 +208,43 @@ final class AppModel {
 
     // MARK: Presets
 
+    // MARK: Formats
+
+    /// The kinds of file the next run covers, the one on screen first.
+    var kinds: [MediaInfo.Kind] {
+        guard let kind = current?.media.kind else { return [] }
+        guard runsOnAll else { return [kind] }
+        return [kind] + MediaInfo.Kind.allCases.filter { k in k != kind && files.contains { $0.media.kind == k } }
+    }
+
+    private func covered(_ kind: MediaInfo.Kind) -> [OpenFile] {
+        runsOnAll ? files.filter { $0.media.kind == kind } : files.filter { $0.id == currentID && $0.media.kind == kind }
+    }
+
+    /// Why no file of this kind can become the format, or nil if at least one can.
+    func problem(_ format: Container, _ kind: MediaInfo.Kind) -> String? {
+        let all = covered(kind).map { Presets.problem(format, $0.media) }
+        return all.contains { $0 == nil } ? nil : all.first ?? nil
+    }
+
+    /// The last chosen format, unless the files already have it.
+    func format(_ kind: MediaInfo.Kind) -> Container {
+        let wish = settings.stored.options[kind]
+        let all = Presets.formats(kind)
+        return all.contains(wish) && problem(wish, kind) == nil ? wish : all.first { problem($0, kind) == nil } ?? all[0]
+    }
+
+    func choose(_ format: Container, for kind: MediaInfo.Kind) {
+        if let problem = problem(format, kind) { refuse(problem); return }
+        animate(.base) {
+            settings.stored.options[kind] = format
+            choice = .convert
+            choseByHand = true
+            presetJob = nil
+        }
+        updateKept()
+    }
+
     func choose(_ new: PresetChoice) {
         guard let file = current else { return }
         if let problem = problem(new, file) { refuse(problem); return }
@@ -192,6 +258,7 @@ final class AppModel {
 
     func problem(_ choice: PresetChoice, _ file: OpenFile) -> String? {
         switch choice {
+        case .convert: return nil
         case let .builtIn(kind): return Presets.problem(kind, file.media)
         case let .saved(id):
             guard let preset = savedPresets.first(where: { $0.id == id }) else { return "This preset was deleted" }
@@ -204,9 +271,14 @@ final class AppModel {
     var capabilities: Capabilities { tools?.capabilities ?? .init() }
 
     func plan(_ file: OpenFile) -> EditPlan {
+        let options = settings.stored.options, trim = file.isTrimmed ? file.trim : nil
         switch choice {
+        case .convert: return Presets.convert(to: format(file.media.kind), options, input: file.id, media: file.media, trim: trim)
         case let .builtIn(kind):
-            return Presets.plan(kind, settings.stored.options, input: file.id, media: file.media, trim: file.isTrimmed ? file.trim : nil)
+            // All images become one file, in the order they are shown.
+            let group = kind.combines && runsOnAll ? files.filter { $0.media.image != nil } : [file]
+            let first = group.first ?? file
+            return Presets.plan(kind, options, input: first.id, media: first.media, trim: trim, playhead: player.time, others: group.dropFirst().map(\.id))
         case let .saved(id):
             var plan = savedPresets.first { $0.id == id }?.plan(input: file.id) ?? EditPlan(input: file.id, steps: [])
             if file.isTrimmed {
@@ -225,6 +297,7 @@ final class AppModel {
 
     var title: String {
         switch choice {
+        case .convert: "Convert to " + (current.map { format($0.media.kind).title } ?? "")
         case let .builtIn(kind): kind.title
         case let .saved(id): savedPresets.first { $0.id == id }?.name ?? "Preset"
         }
@@ -232,18 +305,41 @@ final class AppModel {
 
     var runsOnAll: Bool { allFiles && files.count > 1 }
 
+    private var combines: Bool { if case let .builtIn(kind) = choice { kind.combines } else { false } }
+
+    var runTitle: String {
+        if combines {
+            let n = runsOnAll ? files.count { $0.media.image != nil } : 1
+            return n > 1 ? "Combine \(n) images" : "Run"
+        }
+        let verb = choice == .convert ? "Convert" : "Run on"
+        return runsOnAll ? "\(verb) \(files.count) files" : choice == .convert ? "Convert" : "Run"
+    }
+
+    /// The changes to the image on screen, so the window can show them before they happen.
+    var pictureOps: [PictureOp] {
+        guard let file = current, file.media.image != nil else { return [] }
+        if let plan = shownPlan { return plan.picture }
+        return (try? checkedPlan(file).get())?.picture ?? []
+    }
+
     func run() {
         guard let file = current, presetJob?.isActive != true else { return }
-        let targets = runsOnAll ? files : [file]
+        let targets = runsOnAll && !combines ? files : [file]
         var started: [Job] = []
         var problem: String?
+        var done = 0
         for target in targets {
+            let kind = target.media.kind
+            if choice == .convert, targets.count > 1, target.media.container == format(kind) { done += 1; continue }
+            let title = choice == .convert ? "Convert to \(format(kind).title)" : title
             switch checkedPlan(target) {
             case let .success(plan): started.append(queue.add(plan, title: title))
             case let .failure(e): problem = e.reason
             }
         }
         if let problem { refuse(problem) }
+        else if done > 0 { show(done == 1 ? "One file already has this format and was left out." : "\(done) files already have this format and were left out.") }
         animate(.base) {
             presetJob = started.count == 1 ? started.first : nil
             if started.count > 1 { queueOpen = true }
@@ -268,7 +364,7 @@ final class AppModel {
     // MARK: Jobs
 
     private func jobEnded(_ job: Job) {
-        if job.state == .finished, !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+        if job.state == .finished, !NSApp.isActive, queue.active.isEmpty { NSApp.requestUserAttention(.informationalRequest) }
         chat.jobEnded(job)
     }
 

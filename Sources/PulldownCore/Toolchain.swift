@@ -146,9 +146,10 @@ public struct Toolchain: Sendable, Equatable {
         guard FileManager.default.isReadableFile(atPath: url.path) else {
             throw ProbeError("Pulldown can’t open \(url.lastPathComponent). It may have been moved, or access isn’t allowed.")
         }
+        if let image = Stills.inspect(url) { return image }
         let result = try await ChildProcess().run(ffprobe, ["-v", "error"] + Arguments.safe + [
             "-print_format", "json", "-show_format", "-show_streams", "file:" + url.path])
-        guard result.status == 0 else { throw ProbeError("\(url.lastPathComponent) isn’t a video, sound or GIF file Pulldown can read.") }
+        guard result.status == 0 else { throw ProbeError("\(url.lastPathComponent) isn’t a video, sound or image file Pulldown can read.") }
         return try MediaInfo.parse(result.output, url: url)
     }
 

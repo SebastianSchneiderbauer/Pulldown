@@ -37,7 +37,7 @@ struct ChatPanel: View {
             if let problem = chat.problem {
                 FailureView(failure: problem)
             } else {
-                Text(app.current == nil ? "Open a file, then say what should happen to it." : "Say what should happen to the video, and you’ll see the edit before it runs.")
+                Text(app.current == nil ? "Open a file, then say what should happen to it." : "Say what should happen to it, and you’ll see the edit before it runs.")
                     .font(theme.font(.body)).foregroundStyle(theme.colors.textSecondary)
                 ForEach(chat.suggestions, id: \.self) { s in
                     Button { chat.submit(s) } label: { Text(s).frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(PButtonStyle(kind: .secondary, fullWidth: true))

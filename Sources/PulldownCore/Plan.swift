@@ -1,12 +1,46 @@
 import Foundation
 
 public enum CutMode: String, Codable, Sendable { case fast, exact }
+/// What a file can become. ProRes and Apple Lossless are formats of their own here, although
+/// they live in .mov and .m4a files, because that is how people ask for them.
 public enum Container: String, Codable, CaseIterable, Sendable {
-    case mp4, mov, mkv, gif, m4a, mp3, wav
-    public var isAudio: Bool { self == .m4a || self == .mp3 || self == .wav }
-    public var title: String { rawValue.uppercased() }
+    case mp4, mov, webm, mkv, prores, gif
+    case mp3, m4a, wav, flac, aiff, alac
+    case jpeg, png, heic, webp, avif, tiff, pdf, bmp, ico
+
+    public var isAudio: Bool { Self.sounds.contains(self) }
+    public var isImage: Bool { Self.images.contains(self) }
+    /// Keeps every sample, so there is no bit rate to choose.
+    public var isLosslessSound: Bool { [.wav, .flac, .aiff, .alac].contains(self) }
+    /// Image formats with a quality to choose.
+    public var isLossyImage: Bool { [.jpeg, .heic, .webp, .avif].contains(self) }
+    public var holdsTransparency: Bool { ![.jpeg, .bmp].contains(self) }
+
+    public var title: String {
+        switch self {
+        case .webm: "WebM"
+        case .prores: "ProRes"
+        case .alac: "Apple Lossless"
+        case .webp: "WebP"
+        default: rawValue.uppercased()
+        }
+    }
+    public var ext: String {
+        switch self {
+        case .prores: "mov"
+        case .alac: "m4a"
+        case .jpeg: "jpg"
+        case .aiff: "aif"
+        default: rawValue
+        }
+    }
+
+    public static let videos: [Container] = [.mp4, .mov, .webm, .mkv, .prores, .gif]
+    public static let sounds: [Container] = [.mp3, .m4a, .wav, .flac, .aiff, .alac]
+    public static let images: [Container] = [.jpeg, .png, .heic, .webp, .avif, .tiff, .pdf, .bmp, .ico]
 }
-public enum VideoCodec: String, Codable, Sendable { case h264, hevc }
+public enum VideoCodec: String, Codable, Sendable { case h264, hevc, vp9, prores }
+public enum PageSize: String, Codable, CaseIterable, Sendable { case fit, a4, letter }
 public enum Quality: String, Codable, CaseIterable, Sendable {
     case low, medium, high, best
     public var title: String { self == .best ? "Best compression" : rawValue.capitalized }
@@ -28,6 +62,15 @@ public enum Step: Equatable, Sendable {
     case fade(fadeIn: Double?, fadeOut: Double?)
     case encode(Encode)
     case gif(width: Int?, fps: Double?)
+    /// One frame of a video as an image.
+    case frame(at: Double)
+    /// Many frames as images in a folder. Without `fps`, every frame.
+    case frames(fps: Double?)
+    /// Images shown one after another as a video.
+    case slideshow(seconds: Double)
+    case pdf(page: PageSize)
+    /// Takes out location, camera and author details.
+    case removeMetadata
 
     public struct Encode: Equatable, Sendable {
         public var codec: VideoCodec?
@@ -37,9 +80,13 @@ public enum Step: Equatable, Sendable {
         public var targetMB: Double?
         /// Target size as a share of the original's, such as 0.5 for half.
         public var sizeRatio: Double?
-        public init(codec: VideoCodec? = nil, quality: Quality? = nil, fps: Double? = nil, targetMB: Double? = nil, sizeRatio: Double? = nil) {
-            self.codec = codec; self.quality = quality; self.fps = fps; self.targetMB = targetMB; self.sizeRatio = sizeRatio
+        /// Bit rate of the sound in kbit/s.
+        public var audioKbps: Double?
+        public init(codec: VideoCodec? = nil, quality: Quality? = nil, fps: Double? = nil, targetMB: Double? = nil, sizeRatio: Double? = nil, audioKbps: Double? = nil) {
+            self.codec = codec; self.quality = quality; self.fps = fps; self.targetMB = targetMB; self.sizeRatio = sizeRatio; self.audioKbps = audioKbps
         }
+        /// Whether the picture has to be encoded for this.
+        var touchesPicture: Bool { codec != nil || quality != nil || fps != nil || targetMB != nil || sizeRatio != nil }
     }
 
     public var op: String {
@@ -57,6 +104,11 @@ public enum Step: Equatable, Sendable {
         case .fade: "fade"
         case .encode: "encode"
         case .gif: "gif"
+        case .frame: "frame"
+        case .frames: "frames"
+        case .slideshow: "slideshow"
+        case .pdf: "pdf"
+        case .removeMetadata: "remove_metadata"
         }
     }
 }
@@ -103,7 +155,8 @@ extension Step: Codable {
         "trim": ["start", "end", "mode"], "remove_range": ["start", "end"], "join": ["files"],
         "scale": ["width", "height"], "crop": ["x", "y", "width", "height"], "rotate": ["degrees", "flip"],
         "speed": ["factor"], "volume": ["factor"], "remove_audio": [], "extract_audio": [],
-        "fade": ["in", "out"], "encode": ["codec", "quality", "fps", "target_mb", "size_ratio"], "gif": ["width", "fps"],
+        "fade": ["in", "out"], "encode": ["codec", "quality", "fps", "target_mb", "size_ratio", "audio_kbps"], "gif": ["width", "fps"],
+        "frame": ["at"], "frames": ["fps"], "slideshow": ["seconds"], "pdf": ["page"], "remove_metadata": [],
     ]
 
     public init(from decoder: Decoder) throws {
@@ -148,7 +201,12 @@ extension Step: Codable {
         case "extract_audio": self = .extractAudio
         case "fade": self = .fade(fadeIn: try optional("in"), fadeOut: try optional("out"))
         case "encode": self = .encode(Encode(codec: try optional("codec"), quality: try optional("quality"), fps: try optional("fps"),
-                                             targetMB: try optional("target_mb"), sizeRatio: try optional("size_ratio")))
+                                             targetMB: try optional("target_mb"), sizeRatio: try optional("size_ratio"), audioKbps: try optional("audio_kbps")))
+        case "frame": self = .frame(at: try need("at"))
+        case "frames": self = .frames(fps: try optional("fps"))
+        case "slideshow": self = .slideshow(seconds: try optional("seconds") ?? 3)
+        case "pdf": self = .pdf(page: try optional("page") ?? .fit)
+        case "remove_metadata": self = .removeMetadata
         default: self = .gif(width: try int("width"), fps: try optional("fps"))
         }
     }
@@ -165,12 +223,17 @@ extension Step: Codable {
         case let .crop(x, y, w, h): try put("x", x); try put("y", y); try put("width", w); try put("height", h)
         case let .rotate(d, flip): try put("degrees", d); try put("flip", flip)
         case let .speed(f), let .volume(f): try put("factor", f)
-        case .removeAudio, .extractAudio: break
+        case .removeAudio, .extractAudio, .removeMetadata: break
         case let .fade(i, o): try put("in", i); try put("out", o)
         case let .encode(e):
             try put("codec", e.codec); try put("quality", e.quality); try put("fps", e.fps)
             try put("target_mb", e.targetMB); try put("size_ratio", e.sizeRatio)
+            try put("audio_kbps", e.audioKbps)
         case let .gif(w, f): try put("width", w); try put("fps", f)
+        case let .frame(at): try put("at", at)
+        case let .frames(fps): try put("fps", fps)
+        case let .slideshow(s): try put("seconds", s)
+        case let .pdf(page): try put("page", page)
         }
     }
 }
@@ -206,20 +269,25 @@ extension EditPlan {
                  ["start": num("Seconds in the original file"), "end": num("Seconds in the original file"),
                   "mode": ["enum": ["fast", "exact"], "description": "fast copies without re-encoding and can only start on a keyframe; exact re-encodes"]]),
             step("remove_range", "Cut out a part in the middle.", ["start": num("Seconds in the original file"), "end": num("Seconds in the original file")], required: ["start", "end"]),
-            step("join", "Put other files after this one, in order.", ["files": ["type": "array", "items": ["type": "string"], "description": "File IDs"]], required: ["files"]),
+            step("join", "Put other files after this one, in order. For images only together with pdf or slideshow.", ["files": ["type": "array", "items": ["type": "string"], "description": "File IDs"]], required: ["files"]),
             step("scale", "Resize. With only one side given, the other keeps the shape.", ["width": int("Pixels"), "height": int("Pixels")]),
             step("crop", "Keep a rectangle of the picture.", ["x": int("Left edge in pixels"), "y": int("Top edge in pixels"), "width": int("Pixels"), "height": int("Pixels")], required: ["width", "height"]),
             step("rotate", "Turn clockwise and/or mirror.", ["degrees": ["enum": [0, 90, 180, 270]], "flip": ["enum": ["horizontal", "vertical"]]]),
             step("speed", "Faster (above 1) or slower (below 1), sound included.", ["factor": num("0.1 to 16")], required: ["factor"]),
             step("volume", "Change the loudness.", ["factor": num("1 is unchanged, 0.5 is half, up to 8")], required: ["factor"]),
             step("remove_audio", "Take out the sound."),
-            step("extract_audio", "Keep only the sound. Set output.container to m4a, mp3 or wav."),
+            step("extract_audio", "Keep only the sound. Set output.container to m4a, mp3, wav, flac, aiff or alac."),
             step("fade", "Fade picture and sound.", ["in": num("Seconds"), "out": num("Seconds")]),
-            step("encode", "Choose how the video is compressed.",
-                 ["codec": ["enum": ["h264", "hevc"]], "quality": ["enum": ["low", "medium", "high", "best"], "description": "best only if the file details say x264 is available"],
+            step("encode", "Choose how the file is compressed. Images take quality, target_mb and size_ratio.",
+                 ["codec": ["enum": ["h264", "hevc", "vp9", "prores"]], "quality": ["enum": ["low", "medium", "high", "best"], "description": "best only if the file details say x264 is available"],
                   "fps": num("Frames per second"), "target_mb": num("The file must stay under this many megabytes"),
-                  "size_ratio": num("Share of the original size, 0.05 to 1")]),
+                  "size_ratio": num("Share of the original size, 0.05 to 1"), "audio_kbps": num("Bit rate of the sound, 32 to 320")]),
             step("gif", "Make a looping GIF.", ["width": int("Pixels, usually 480"), "fps": num("Usually 12")]),
+            step("frame", "Save one frame of a video as an image.", ["at": num("Seconds in the original file")], required: ["at"]),
+            step("frames", "Save many frames of a video as images in a new folder. Container jpeg, png or webp.", ["fps": num("Images per second; leave out for every frame")]),
+            step("slideshow", "Turn images into a video. Combine with join for several images.", ["seconds": num("How long each image shows, usually 3")]),
+            step("pdf", "Put images into a PDF, one page each. Combine with join for several images.", ["page": ["enum": ["fit", "a4", "letter"]]]),
+            step("remove_metadata", "Take location, camera and author details out of an image."),
         ]
         return [
             "type": "object", "additionalProperties": false, "required": ["input", "steps"],

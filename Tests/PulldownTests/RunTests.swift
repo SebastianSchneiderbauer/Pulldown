@@ -88,7 +88,7 @@ import Testing
     }
 
     /// The milestone 2 check: every preset on a phone video, a screen recording and a file without sound.
-    @Test(arguments: PresetKind.allCases) func presetMatrix(kind: PresetKind) async throws {
+    @Test(arguments: PresetKind.fitting(.video).filter { $0 != .frame && $0 != .frames }) func presetMatrix(kind: PresetKind) async throws {
         let phone = try await Fixtures.make("phone.mov", ["-f", "lavfi", "-i", "testsrc2=size=360x640:rate=60"] + Fixtures.sound + ["-t", "3", "-c:v", "hevc_videotoolbox", "-tag:v", "hvc1", "-b:v", "3M", "-pix_fmt", "yuv420p", "-c:a", "aac"])
         let screen = try await Fixtures.make("screen.mov", ["-f", "lavfi", "-i", "testsrc=size=864x558:rate=30"] + Fixtures.sound + ["-t", "3"] + Fixtures.h264 + ["-c:a", "pcm_s16le"])
         for url in [phone, screen, try await Fixtures.silent()] {

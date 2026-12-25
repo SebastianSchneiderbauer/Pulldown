@@ -15,13 +15,13 @@ struct PlanCardView: View {
                 Text(card.name).font(theme.font(.label)).foregroundStyle(theme.colors.textSecondary).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
                 Menu {
-                    Button("Copy command") { copyCommand() }
+                    if card.checked?.still == nil { Button("Copy command") { copyCommand() } }
                     Button("Save as preset…") { app.offerSaving(card.plan, name: ChatModel.title(card)) }
                 } label: { Image(systemName: "ellipsis").frame(width: 24, height: 20) }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(theme.colors.textSecondary).accessibilityLabel("More")
             }
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                if card.plan.steps.isEmpty { Text("Change the container, nothing else").font(theme.font(.body)).foregroundStyle(theme.colors.textPrimary) }
+                if card.plan.steps.isEmpty { Text("Convert to \(card.checked?.container.title ?? "another format")").font(theme.font(.body)).foregroundStyle(theme.colors.textPrimary) }
                 ForEach(Array(card.plan.steps.enumerated()), id: \.offset) { i, step in
                     StepView(card: card, index: i, step: step).modifier(Enter(order: i))
                         .onHover { inside in if inside { app.highlightedStep = step } else if app.highlightedStep == step { app.highlightedStep = nil } }
@@ -30,7 +30,7 @@ struct PlanCardView: View {
             .disabled(card.job != nil)
             if let checked = card.checked {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(checked.container.title) · " + Facts.line(checked)).contentTransition(.numericText())
+                    Text((checked.frames == .all ? "\(checked.container.title) images" : checked.container.title) + " · " + Facts.line(checked)).contentTransition(.numericText())
                     ForEach(checked.notes, id: \.self) { Text($0).foregroundStyle(theme.colors.textTertiary) }
                 }
                 .font(theme.font(.caption)).foregroundStyle(theme.colors.textSecondary)
@@ -50,7 +50,7 @@ struct PlanCardView: View {
     private func copyCommand() {
         guard let p = card.checked else { return }
         let base = p.input.url.deletingPathExtension().lastPathComponent
-        let out = p.input.url.deletingLastPathComponent().appendingPathComponent(base + " (edited)").appendingPathExtension(p.container.rawValue)
+        let out = p.input.url.deletingLastPathComponent().appendingPathComponent(base + " (edited)").appendingPathExtension(p.container.ext)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(Arguments.shellCommand(p, output: out), forType: .string)
         app.show("Command copied.")
@@ -139,7 +139,8 @@ private struct StepView: View {
         case let .encode(e):
             func with(_ change: (inout Step.Encode) -> Void) -> Step { var c = e; change(&c); return .encode(c) }
             var out: [Part] = [.word("Encode")]
-            if let c = e.codec { out.append(.choice(c == .hevc ? "HEVC" : "H.264", [("H.264", with { $0.codec = .h264 }), ("HEVC", with { $0.codec = .hevc })])) }
+            if let c = e.codec { out.append(.choice(MediaInfo.codecName(c.rawValue), [("H.264", with { $0.codec = .h264 }), ("HEVC", with { $0.codec = .hevc }), ("VP9", with { $0.codec = .vp9 }), ("ProRes", with { $0.codec = .prores })])) }
+            if let k = e.audioKbps { out += [.word("sound at"), num(k, " kbit/s") { v in with { $0.audioKbps = v } }] }
             if let q = e.quality, e.targetMB == nil, e.sizeRatio == nil {
                 let levels = Quality.allCases.filter { $0 != .best || card.capabilities.x264 }
                 out += [.word("in"), .choice(q.title, levels.map { q in (q.title, with { $0.quality = q }) }), .word("quality")]
@@ -148,6 +149,11 @@ private struct StepView: View {
             if let mb = e.targetMB { out += [.word("under"), num(mb, " MB") { v in with { $0.targetMB = v } }] }
             if let f = e.fps { out += [.word("with"), num(f, " fps") { v in with { $0.fps = v } }] }
             return out
+        case let .frame(t): return [.word("Save the frame at"), at(t) { .frame(at: $0) }]
+        case let .frames(f?): return [.word("Save"), num(f, "") { .frames(fps: $0) }, .word("frames per second")]
+        case let .slideshow(s): return [.word("Show each image for"), num(s, " s") { .slideshow(seconds: $0) }]
+        case let .pdf(page):
+            return [.word("Make a PDF, pages"), .choice(page == .fit ? "as large as the images" : page == .a4 ? "A4" : "Letter", [("as large as the images", .pdf(page: .fit)), ("A4", .pdf(page: .a4)), ("Letter", .pdf(page: .letter))])]
         default: return [.word(step.words(duration: 0) { card.infos[$0]?.name ?? $0 })]
         }
     }

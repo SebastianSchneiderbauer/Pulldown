@@ -19,11 +19,14 @@ public enum Arguments {
     public static func build(_ p: CheckedPlan, output: URL, rateScale: Double = 1) -> [String] {
         var args = base
         let whole = p.kept.count == 1 && p.kept[0].start == 0 && abs(p.kept[0].end - p.input.duration) < 0.001
-        let tonemap = p.keepsVideo && !p.copiesVideo && p.input.video?.isHDR == true && (p.codec == .h264 || p.isGIF)
+        let tonemap = p.keepsVideo && !p.copiesVideo && p.input.video?.isHDR == true && p.standardColour
         if tonemap { args += ["-init_hw_device", "videotoolbox=vt", "-filter_hw_device", "vt"] }
 
         for span in p.kept { args += input(p.input.url, whole ? nil : span) }
         for file in p.joined { args += input(file.url) }
+        // The cover comes from an input of its own, so a trim can't lose it.
+        let cover = p.container.isAudio && p.container != .wav && p.input.video == nil && !p.stripsMetadata ? p.input.cover : nil
+        if cover != nil { args += input(p.input.url) }
 
         let simple = p.kept.count == 1 && p.joined.isEmpty
         var graph: [String] = []
@@ -38,16 +41,31 @@ public enum Arguments {
             else { graph += audio(p); maps += ["-map", "[a]"] }
         }
         // Subtitles only survive when the timeline is untouched.
-        let subtitles = p.copiesVideo && whole && simple && !p.input.textSubtitles.isEmpty && p.container != .gif
+        let subtitles = p.copiesVideo && whole && simple && !p.input.textSubtitles.isEmpty && ![.gif, .prores].contains(p.container)
         if subtitles { maps += p.input.textSubtitles.flatMap { ["-map", "0:\($0)"] } }
 
         if !graph.isEmpty { args += ["-filter_complex", graph.joined(separator: ";")] }
+        if let cover { maps += ["-map", "\(p.kept.count + p.joined.count):\(cover)"] }
         args += maps
+        if cover != nil { args += ["-c:v", "copy", "-disposition:v:0", "attached_pic"] }
 
+        if let frames = p.frames {
+            // One frame goes through the image engine afterwards, so it can become any format.
+            if frames == .one { return args + ["-frames:v", "1", "-c:v", "png", "-update", "1", "-f", "image2", "file:" + output.path] }
+            let encoder: [String] = switch p.container {
+            case .png: ["-c:v", "png"]
+            case .webp: ["-c:v", "libwebp", "-quality", "88"]
+            default: ["-c:v", "mjpeg", "-q:v", "2"]
+            }
+            let name = output.appendingPathComponent("frame ").path.replacingOccurrences(of: "%", with: "%%") + "%05d." + p.container.ext
+            return args + encoder + (p.fps == nil ? ["-fps_mode", "passthrough"] : []) + ["-progress", "pipe:1", "-nostats", "-f", "image2", "file:" + name]
+        }
         if p.keepsVideo, !p.isGIF {
             if p.copiesVideo {
                 args += ["-c:v", "copy"]
                 if p.input.video?.codec == "hevc", p.container != .mkv { args += ["-tag:v", "hvc1"] }
+            } else if p.codec == .vp9 || p.codec == .prores {
+                args += encoder(p.codec, rate: p.videoBitRate * rateScale, quality: p.proresProfile)
             } else if p.useX264 {
                 args += ["-c:v", "libx264", "-crf", "20", "-preset", "slow", "-pix_fmt", "yuv420p"]
             } else {
@@ -64,16 +82,25 @@ public enum Arguments {
             else {
                 switch p.container {
                 case .mp3: args += ["-c:a", "libmp3lame", "-b:a", String(Int(p.audioBitRate))]
-                case .wav: args += ["-c:a", "pcm_s16le"]
+                case .wav, .aiff:
+                    args += ["-c:a", (p.deepSound ? "pcm_s24" : "pcm_s16") + (p.container == .wav ? "le" : "be")]
+                case .flac: args += ["-c:a", "flac", "-sample_fmt", p.deepSound ? "s32" : "s16"]
+                case .alac: args += ["-c:a", "alac", "-sample_fmt", p.deepSound ? "s32p" : "s16p"]
+                case .prores: args += ["-c:a", p.deepSound ? "pcm_s24le" : "pcm_s16le"]
+                case .webm:
+                    args += ["-c:a", "libopus", "-ar", "48000", "-b:a", String(Int(p.audioBitRate))]
+                    if (p.input.audio.first?.channels ?? 2) > 2 { args += ["-ac", "2"] }
                 default: args += ["-c:a", "aac", "-b:a", String(Int(p.audioBitRate))]
                 }
             }
         }
-        if subtitles { args += ["-c:s", p.container == .mkv ? (p.input.container == .mkv ? "copy" : "srt") : "mov_text"] }
+        if subtitles { args += ["-c:s", p.container == .mkv ? (p.input.container == .mkv ? "copy" : "srt") : p.container == .webm ? "webvtt" : "mov_text"] }
         if p.isGIF { args += ["-loop", "0"] }
-        if [.mp4, .mov, .m4a].contains(p.container) { args += ["-movflags", "+faststart"] }
+        if [.mp4, .mov, .prores, .m4a, .alac].contains(p.container) { args += ["-movflags", "+faststart"] }
         if p.isCopy { args += ["-avoid_negative_ts", "make_zero"] }
-        args += ["-map_metadata", "0"]
+        // Ogg files keep their titles in the sound stream.
+        args += ["-map_metadata", p.stripsMetadata ? "-1" : p.input.formats.contains("ogg") ? "0:s:\(p.input.audio.first?.index ?? 0)" : "0"]
+        if p.container == .aiff { args += ["-write_id3v2", "1"] }
         // Chapters would point at the wrong times after a cut.
         args += ["-map_chapters", whole && simple && p.speed == 1 ? "0" : "-1"]
         args += ["-progress", "pipe:1", "-nostats", "-f", muxer(p.container), "file:" + output.path]
@@ -83,9 +110,17 @@ public enum Arguments {
     static func muxer(_ c: Container) -> String {
         switch c {
         case .mkv: "matroska"
-        case .m4a: "ipod"
+        case .m4a, .alac: "ipod"
+        case .prores: "mov"
         default: c.rawValue
         }
+    }
+
+    /// The encoders Apple has no hardware for, or not on every Mac.
+    static func encoder(_ codec: VideoCodec, rate: Double, quality: Int = 2) -> [String] {
+        if codec == .prores { return ["-c:v", "prores_ks", "-profile:v", String(quality), "-vendor", "apl0"] }
+        return ["-c:v", "libvpx-vp9", "-b:v", String(Int(rate)), "-maxrate", String(Int(rate * 1.5)), "-bufsize", String(Int(rate * 2)),
+                "-deadline", "good", "-cpu-used", "5", "-row-mt", "1", "-tile-columns", "2", "-g", "240"]
     }
 
     private static func video(_ p: CheckedPlan, tonemap: Bool) -> [String] {
@@ -98,7 +133,7 @@ public enum Arguments {
             let v = file.video!
             var f = ["setpts=PTS-STARTPTS"]
             if !v.squarePixels { f += ["scale=\(v.width):\(v.height)", "setsar=1"] }
-            if v.isHDR, p.codec == .h264 || p.isGIF {
+            if v.isHDR, p.standardColour {
                 f += ["format=p010", "hwupload", "scale_vt=color_matrix=bt709:color_primaries=bt709:color_transfer=bt709", "hwdownload", "format=p010"]
             }
             if !p.joined.isEmpty {
@@ -123,14 +158,20 @@ public enum Arguments {
         if p.fadeIn > 0 { f.append("fade=t=in:st=0:d=\(Format.number(p.fadeIn))") }
         if p.fadeOut > 0 { f.append("fade=t=out:st=\(Format.number(max(0, p.duration - p.fadeOut))):d=\(Format.number(p.fadeOut))") }
 
-        if p.isGIF {
+        if let frames = p.frames {
+            if frames == .all, let fps = p.fps { f.append("fps=\(Format.number(fps))") }
+            // JPEG and WebP always use the older colour matrix, whatever the video had.
+            let colours = frames == .all && p.container == .jpeg ? ":out_color_matrix=bt601:out_range=pc" : frames == .all && p.container == .webp ? ":out_color_matrix=bt601:out_range=tv" : ""
+            f += ["scale=\(p.width):\(p.height)" + colours, "setsar=1", "format=\(colours.isEmpty ? "rgb24" : p.container == .jpeg ? "yuvj420p" : "yuv420p")"]
+            graph.append("[vc]" + f.joined(separator: ",") + "[v]")
+        } else if p.isGIF {
             f += ["fps=\(Format.number(p.fps ?? 12))", "scale=\(p.width):\(p.height):flags=lanczos", "setsar=1", "split[g0][g1]"]
             graph.append("[vc]" + f.joined(separator: ","))
             graph.append("[g0]palettegen=stats_mode=diff[pal]")
             graph.append("[g1][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle[v]")
         } else {
             let hdr = p.input.video?.isHDR == true && p.codec == .hevc && p.joined.isEmpty
-            f += ["scale=\(p.width):\(p.height)", "setsar=1", "format=\(hdr ? "p010le" : "yuv420p")"]
+            f += ["scale=\(p.width):\(p.height)", "setsar=1", "format=\(p.codec == .prores ? "yuv422p10le" : hdr ? "p010le" : "yuv420p")"]
             graph.append("[vc]" + f.joined(separator: ",") + "[v]")
         }
         return graph
@@ -176,5 +217,14 @@ public enum Arguments {
         return (["ffmpeg"] + a).map { s in
             s.range(of: "^[A-Za-z0-9_./:=+-]+$", options: .regularExpression) != nil ? s : "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
         }.joined(separator: " ")
+    }
+}
+
+extension CheckedPlan {
+    var deepSound: Bool { input.audio.first?.isDeep ?? false }
+    /// LT, standard or HQ.
+    var proresProfile: Int {
+        for case let .encode(e) in plan.steps { switch e.quality { case .low?: return 1; case .high?, .best?: return 3; default: return 2 } }
+        return 2
     }
 }

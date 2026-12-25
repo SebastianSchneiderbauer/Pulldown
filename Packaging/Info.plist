@@ -21,11 +21,13 @@
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
-            <key>CFBundleTypeName</key><string>Video, audio or GIF</string>
+            <key>CFBundleTypeName</key><string>Image, sound or video</string>
             <key>CFBundleTypeRole</key><string>Viewer</string>
             <key>LSHandlerRank</key><string>Alternate</string>
             <key>LSItemContentTypes</key>
             <array>
+                <string>public.image</string>
+                <string>public.folder</string>
                 <string>public.movie</string>
                 <string>public.audio</string>
                 <string>com.compuserve.gif</string>

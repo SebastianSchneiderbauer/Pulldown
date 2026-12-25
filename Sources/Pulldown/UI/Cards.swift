@@ -60,7 +60,7 @@ struct WelcomeView: View {
             FiveBars(size: 72)
             Text("Welcome to Pulldown").font(theme.font(.title)).foregroundStyle(theme.colors.textPrimary)
             VStack(alignment: .leading, spacing: theme.spacing.l) {
-                row("square.and.arrow.down", "Drop a file", "Video, sound or GIF. Every edit writes a new file, and the original is never changed.")
+                row("square.and.arrow.down", "Drop a file", "Image, sound or video. Every edit writes a new file, and the original is never changed.")
                 row("slider.horizontal.3", "Choose a preset or trim", "This works offline and without an account.")
                 row("bubble.left.and.text.bubble.right", "Or say what you want", "The chat uses the Claude Code on this Mac and your own Claude plan. Claude gets your message, the file name and technical details, never the video.")
             }

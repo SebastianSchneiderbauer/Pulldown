@@ -4,8 +4,23 @@ import Foundation
 public enum Output {
     /// The word added to the original's name.
     public static func suffix(_ p: CheckedPlan) -> String {
+        let word = plainSuffix(p)
+        // The same extension would give the same name, so say what is different.
+        if word.isEmpty, p.container.ext == p.input.url.pathExtension.lowercased() { return p.container == .prores || p.container == .alac ? p.container.title : "converted" }
+        return word
+    }
+
+    private static func plainSuffix(_ p: CheckedPlan) -> String {
+        if p.frames == .one { return "frame" }
+        if p.frames == .all { return "frames" }
+        let names = Set(p.plan.steps.map(\.op))
+        if names.contains("slideshow") { return "slideshow" }
+        if p.still != nil, !p.joined.isEmpty { return "combined" }
+        if names == ["pdf"] { return "" }
+        if names == ["scale"], p.still != nil { return "resized" }
+        if names == ["remove_metadata"] { return "clean" }
         if p.isGIF || (!p.keepsVideo && p.input.video != nil) { return "" }
-        let ops = Set(p.plan.steps.map(\.op))
+        let ops = names
         if ops.isEmpty { return "" }
         if !p.joined.isEmpty { return "joined" }
         if ops.isSubset(of: ["trim", "remove_range"]) { return "trimmed" }
@@ -13,6 +28,7 @@ public enum Output {
         if case let .encode(e)? = p.plan.steps.first, ops.count == 1 {
             if let mb = e.targetMB { return "\(Format.number(mb)) MB" }
             if e.sizeRatio != nil { return "smaller" }
+            if e.codec == nil, e.fps == nil { return "" }
             return "converted"
         }
         return "edited"
@@ -24,7 +40,8 @@ public enum Output {
         let base = p.input.url.deletingPathExtension().lastPathComponent
         let word = suffix(p)
         let name = base + (word.isEmpty ? "" : " (\(word))") + (n > 1 ? " \(n)" : "")
-        return folder.appendingPathComponent(name).appendingPathExtension(p.container.rawValue)
+        let url = folder.appendingPathComponent(name)
+        return p.frames == .all ? url : url.appendingPathExtension(p.container.ext)
     }
 
     static func partial(_ p: CheckedPlan) -> URL {
@@ -50,6 +67,15 @@ public enum Output {
             }
         }
         throw PlanError("There are too many files with this name already.")
+    }
+
+    /// The size of a file, or of everything in a folder.
+    static func size(_ url: URL) -> Int64? {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .isDirectoryKey]
+        guard let v = try? URL(fileURLWithPath: url.path).resourceValues(forKeys: keys) else { return nil }
+        guard v.isDirectory == true else { return v.fileSize.map(Int64.init) }
+        let inside = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return inside.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 
     // MARK: Partial files

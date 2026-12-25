@@ -88,7 +88,7 @@ struct StartScreen: View {
             let lean = drop.map { CGSize(width: ($0.x - geo.size.width / 2) * 0.05, height: ($0.y - geo.size.height / 2) * 0.05 - 6) } ?? .zero
             VStack(spacing: theme.spacing.l) {
                 FiveBars(size: 44).modifier(Breathe(active: app.isOpening))
-                Text(drop == nil ? "Drop a video, a sound or a GIF to convert or edit it." : "Drop to open")
+                Text(drop == nil ? "Drop images, sounds or videos to convert or edit them." : "Drop to open")
                     .font(theme.font(.title)).foregroundStyle(theme.colors.textPrimary).contentTransition(.opacity)
                     .multilineTextAlignment(.center)
                 Button("Open…") { app.openPanel() }.buttonStyle(PButtonStyle(kind: .primary)).keyboardShortcut(.defaultAction)
@@ -171,7 +171,8 @@ struct TopBar: View {
     }
 
     private func details(_ m: MediaInfo) -> String {
-        [m.video.map { "\(MediaInfo.codecName($0.codec)), \(Format.number($0.fps, places: 2)) fps\($0.isHDR ? ", HDR" : "")" },
+        if let i = m.image { return i.formatName + (i.hasLocation ? " · contains the place it was taken" : "") }
+        return [m.video.map { "\(MediaInfo.codecName($0.codec)), \(Format.number($0.fps, places: 2)) fps\($0.isHDR ? ", HDR" : "")" },
          m.audio.first.map { MediaInfo.codecName($0.codec) }].compactMap { $0 }.joined(separator: " · ")
     }
 }
