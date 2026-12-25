@@ -1,1 +1,6 @@
-{}
+[
+  { "id": "haiku", "name": "Haiku", "version": "5.5", "detail": "Quickest, for simple edits", "efforts": ["low", "medium", "high", "xhigh", "max"] },
+  { "id": "sonnet", "name": "Sonnet", "version": "5.6", "detail": "Right for almost everything", "efforts": ["low", "medium", "high", "xhigh", "max"] },
+  { "id": "opus", "name": "Opus", "version": "5.6", "detail": "For long or tricky requests", "efforts": ["low", "medium", "high", "xhigh", "max"] },
+  { "id": "fable", "name": "Fable", "version": "5.2", "detail": "The most capable, and the slowest", "efforts": ["low", "medium", "high", "xhigh", "max"] }
+]

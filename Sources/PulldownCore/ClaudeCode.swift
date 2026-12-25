@@ -47,7 +47,7 @@ public struct ClaudeCode: Sendable {
 
     /// Only what Claude Code needs. Keys and settings of a surrounding shell or Claude session stay out,
     /// so usage always counts toward the person's own plan.
-    static func environment() -> [String: String] {
+    public static func environment() -> [String: String] {
         var env = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("CLAUDE") && !$0.key.hasPrefix("ANTHROPIC") && !$0.key.hasPrefix("PULLDOWN") }
         let extra = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         env["PATH"] = [env["PATH"], extra].compactMap { $0 }.joined(separator: ":")
