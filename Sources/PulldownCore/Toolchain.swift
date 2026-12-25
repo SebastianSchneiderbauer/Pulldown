@@ -24,9 +24,10 @@ public final class ChildProcess: @unchecked Sendable {
         DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [self] in if process.isRunning { kill(pid, SIGKILL) } }
     }
 
-    /// `onLine` gets each line of standard output as it arrives; otherwise the output is collected.
+    /// `onLine` gets each line of standard output as it arrives, `onData` the raw bytes; otherwise the output is collected.
     public func run(_ tool: URL, _ arguments: [String], environment: [String: String]? = nil, directory: URL? = nil,
-                    input: Data? = nil, onLine: (@Sendable (String) -> Void)? = nil) async throws -> Result {
+                    input: Data? = nil, onLine: (@Sendable (String) -> Void)? = nil,
+                    onData: ((Data) -> Void)? = nil) async throws -> Result {
         process.executableURL = tool
         process.arguments = arguments
         if let environment { process.environment = environment }
@@ -64,6 +65,7 @@ public final class ChildProcess: @unchecked Sendable {
                 DispatchQueue.global().async {
                     var buffer = Data()
                     while case let chunk = out.fileHandleForReading.availableData, !chunk.isEmpty {
+                        if let onData { onData(chunk); continue }
                         buffer.append(chunk)
                         guard let onLine else { continue }
                         while let nl = buffer.firstIndex(of: 10) {
