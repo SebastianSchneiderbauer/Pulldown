@@ -73,7 +73,7 @@ public enum Arguments {
                 args += ["-c:v", p.codec == .hevc ? "hevc_videotoolbox" : "h264_videotoolbox", "-b:v", String(Int(rate)),
                          "-maxrate", String(Int(rate * (p.limitBytes == nil ? 2 : 1.3))), "-bufsize", String(Int(rate * 2)), "-allow_sw", "1"]
                 if p.codec == .hevc, p.container != .mkv { args += ["-tag:v", "hvc1"] }
-                if p.codec == .hevc, p.input.video?.isHDR == true { args += ["-profile:v", "main10"] }
+                if p.codec == .hevc, p.input.video?.isHDR == true, !p.standardColour { args += ["-profile:v", "main10"] }
             }
             if !p.copiesVideo, let fps = p.fps { args += ["-r", Format.number(fps)] }
         }
@@ -146,15 +146,21 @@ public enum Arguments {
         if !single { graph.append(sources.indices.map { "[v\($0)]" }.joined() + "concat=n=\(sources.count):v=1:a=0[vc]") }
 
         var f: [String] = []
+        var size = (base.width, base.height)
         for op in p.picture {
             switch op {
             case let .scale(w, h): f.append("scale=\(w):\(h):flags=lanczos")
             case let .crop(x, y, w, h): f.append("crop=\(w):\(h):\(x):\(y)")
             case let .rotate(d): f.append(d == 90 ? "transpose=clock" : d == 270 ? "transpose=cclock" : "hflip,vflip")
             case let .flip(vertical): f.append(vertical ? "vflip" : "hflip")
+            case let .effect(e): f += EffectCatalogue.filters(e, .init(width: size.0, height: size.1))
             }
+            size = after(op, size)
         }
+        if p.reversed { f += ["format=yuv420p", "reverse"] }
         if p.speed != 1 { f.append("setpts=PTS/\(Format.number(p.speed, places: 6))") }
+        // It needs the pictures that follow, so without a longer last one the end would be lost.
+        if let fps = p.smoothFPS { f += ["tpad=stop_mode=clone:stop_duration=2"] + EffectCatalogue.filters(CheckedEffect(effect: Effect(EffectCatalogue.smooth, ["fps": .number(fps)]))) + ["trim=duration=\(Format.number(p.duration))"] }
         if p.fadeIn > 0 { f.append("fade=t=in:st=0:d=\(Format.number(p.fadeIn))") }
         if p.fadeOut > 0 { f.append("fade=t=out:st=\(Format.number(max(0, p.duration - p.fadeOut))):d=\(Format.number(p.fadeOut))") }
 
@@ -170,11 +176,20 @@ public enum Arguments {
             graph.append("[g0]palettegen=stats_mode=diff[pal]")
             graph.append("[g1][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle[v]")
         } else {
-            let hdr = p.input.video?.isHDR == true && p.codec == .hevc && p.joined.isEmpty
+            let hdr = p.input.video?.isHDR == true && p.codec == .hevc && p.joined.isEmpty && !p.standardColour
             f += ["scale=\(p.width):\(p.height)", "setsar=1", "format=\(p.codec == .prores ? "yuv422p10le" : hdr ? "p010le" : "yuv420p")"]
             graph.append("[vc]" + f.joined(separator: ",") + "[v]")
         }
         return graph
+    }
+
+    /// The picture's size after an operation.
+    static func after(_ op: PictureOp, _ s: (Int, Int)) -> (Int, Int) {
+        switch op {
+        case let .scale(w, h), let .crop(_, _, w, h): (w, h)
+        case let .rotate(d): d % 180 == 90 ? (s.1, s.0) : s
+        case .flip, .effect: s
+        }
     }
 
     private static func audio(_ p: CheckedPlan) -> [String] {
@@ -190,6 +205,10 @@ public enum Arguments {
         }
         if !single { graph.append(sources.indices.map { "[a\($0)]" }.joined() + "concat=n=\(sources.count):v=0:a=1[ac]") }
         var f: [String] = []
+        for e in p.sounds { f += EffectCatalogue.filters(e) }
+        if p.reversed { f.append("areverse") }
+        // An echo rings on after the end, but the picture doesn't.
+        if !p.sounds.isEmpty, p.keepsVideo { f.append("atrim=duration=\(Format.number(p.duration * p.speed))") }
         if p.speed != 1 { f += tempo(p.speed) }
         if p.volume != 1 { f.append("volume=\(Format.number(p.volume))") }
         if p.fadeIn > 0 { f.append("afade=t=in:st=0:d=\(Format.number(p.fadeIn))") }

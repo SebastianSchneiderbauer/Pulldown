@@ -329,6 +329,9 @@ final class AppModel {
         return (try? checkedPlan(file).get())?.picture ?? []
     }
 
+    /// Whether the change on screen takes a colour out of an image.
+    var makesTransparent: Bool { pictureOps.contains { if case let .effect(e) = $0 { e.effect.name == "colorkey" } else { false } } }
+
     func run() {
         guard let file = current, presetJob?.isActive != true else { return }
         let targets = runsOnAll && !combines ? files : [file]

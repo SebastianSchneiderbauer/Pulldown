@@ -77,7 +77,7 @@ public enum Stills {
     }
 
     /// The same changes on a smaller copy, for the picture in the window.
-    public static func preview(_ image: CGImage, of m: MediaInfo, applying ops: [PictureOp]) async -> CGImage? {
+    public static func preview(_ image: CGImage, of m: MediaInfo, applying ops: [PictureOp], tools: Toolchain?) async -> CGImage? {
         guard let full = m.image else { return nil }
         let k = Double(image.width) / Double(full.width)
         func px(_ v: Int) -> Int { max(1, Int((Double(v) * k).rounded())) }
@@ -97,6 +97,9 @@ public enum Stills {
                 out = now.cropping(to: r.intersection(CGRect(x: 0, y: 0, width: now.width, height: now.height)))
             case let .rotate(d): out = apply([op], to: now); if d % 180 == 90 { w = Int((Double(out?.width ?? 1) / k / shrink).rounded()) }
             case .flip: out = apply([op], to: now)
+            case let .effect(e):
+                guard let tools else { continue }
+                out = try? await effects([e], on: now, scale: k * shrink, tools: tools)
             }
         }
         return out
@@ -152,6 +155,7 @@ public enum Stills {
             let w = out.width, h = out.height, whole = CGRect(x: 0, y: 0, width: w, height: h)
             let next: CGImage?
             switch op {
+            case .effect: next = out // Handled by `change`, because ffmpeg does these.
             case let .scale(nw, nh): next = draw(out, nw, nh) { _ in }
             case let .crop(x, y, cw, ch): next = out.cropping(to: CGRect(x: x, y: y, width: cw, height: ch))
             case .rotate(90): next = draw(out, h, w, rect: whole) { $0.translateBy(x: 0, y: CGFloat(w)); $0.rotate(by: -.pi / 2) }
@@ -165,6 +169,68 @@ public enum Stills {
             guard let next else { return nil }
             out = next
         }
+        return out
+    }
+
+    /// All operations in order: macOS does the geometry, ffmpeg the effects.
+    static func change(_ image: CGImage, _ ops: [PictureOp], tools: Toolchain) async throws -> CGImage? {
+        var out = image, waiting: [CheckedEffect] = []
+        for op in ops {
+            if case let .effect(e) = op { waiting.append(e); continue }
+            if !waiting.isEmpty { out = try await effects(waiting, on: out, tools: tools); waiting = [] }
+            guard let next = apply([op], to: out) else { return nil }
+            out = next
+        }
+        return waiting.isEmpty ? out : try await effects(waiting, on: out, tools: tools)
+    }
+
+    /// Sends the bare pixels through ffmpeg. They keep their colour profile, and see-through areas stay as they are
+    /// unless the effect moves them (a blur) or makes them (a colour key).
+    static func effects(_ list: [CheckedEffect], on image: CGImage, scale: Double = 1, tools: Toolchain) async throws -> CGImage {
+        let w = image.width, h = image.height
+        let problem = JobError(errorDescription: "The effect couldn’t be applied to this image.")
+        var clear = !isOpaque(image)
+        guard let c = context(w, h, image) else { throw problem }
+        c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let pixels = c.data else { throw problem }
+        let deep = c.bitsPerComponent == 16, row = w * (deep ? 8 : 4), format = deep ? "rgba64le" : "rgba"
+        var raw = Data(capacity: row * h)
+        for y in 0..<h { raw.append(Data(bytesNoCopy: pixels + y * c.bytesPerRow, count: row, deallocator: .none)) }
+
+        // CoreGraphics keeps colours multiplied by their opacity. Most effects need the plain colour.
+        let plain = "unpremultiply=inplace=1", multiplied = "premultiply=inplace=1", planar = deep ? "gbrap16le" : "gbrap"
+        var graph: [String] = [], at = "0:v", step = 0
+        func add(_ f: [String]) { step += 1; graph.append("[\(at)]\(f.joined(separator: ","))[s\(step)]"); at = "s\(step)" }
+        for e in list {
+            let filters = EffectCatalogue.filters(e, .init(width: w, height: h, scale: scale))
+            switch e.effect.entry?.alpha {
+            case .makes?:
+                add((clear ? ["format=\(planar)", plain] : []) + ["format=rgba"] + filters + ["format=\(planar)", multiplied])
+                clear = true
+            case .moves? where clear: add(["format=\(planar)"] + filters + ["format=\(planar)"])
+            case .keeps? where clear:
+                step += 1
+                graph.append("[\(at)]format=\(planar),\(plain),split[c\(step)][o\(step)];[o\(step)]alphaextract[m\(step)];[c\(step)]format=\(deep ? "rgb48le" : "rgb24"),\(filters.joined(separator: ",")),format=\(deep ? "gbrp16le" : "gbrp")[d\(step)];[d\(step)][m\(step)]alphamerge,format=\(planar),\(multiplied)[s\(step)]")
+                at = "s\(step)"
+            default: add(["format=\(deep ? "rgb48le" : "rgb24")"] + filters)
+            }
+        }
+        graph.append("[\(at)]scale=\(w):\(h),format=\(format)[out]")
+
+        let folder = try temporary()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let from = folder.appendingPathComponent("in.raw"), to = folder.appendingPathComponent("out.raw")
+        try raw.write(to: from)
+        let r = try await ChildProcess().run(tools.ffmpeg, Arguments.base + Arguments.safe + ["-f", "rawvideo", "-pix_fmt", format, "-s", "\(w)x\(h)", "-i", "file:" + from.path,
+            "-filter_complex", graph.joined(separator: ";"), "-map", "[out]", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", format, "file:" + to.path])
+        try Task.checkCancellation()
+        guard r.status == 0, let data = try? Data(contentsOf: to), data.count == row * h, let provider = CGDataProvider(data: data as CFData), let space = c.colorSpace else {
+            throw r.errors.contains("No such filter") ? JobError(errorDescription: "Your own ffmpeg doesn’t have this effect. The bundled one does.") : problem
+        }
+        let alpha: CGImageAlphaInfo = clear ? .premultipliedLast : .noneSkipLast
+        guard let out = CGImage(width: w, height: h, bitsPerComponent: deep ? 16 : 8, bitsPerPixel: deep ? 64 : 32, bytesPerRow: row, space: space,
+                                bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue | (deep ? CGBitmapInfo.byteOrder16Little.rawValue : 0)),
+                                provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { throw problem }
         return out
     }
 
@@ -322,7 +388,7 @@ public enum Stills {
         let all = [p.input] + p.joined
         for (i, m) in all.enumerated() {
             try Task.checkCancellation()
-            guard var image = apply(i == 0 ? p.picture : [], to: try load(m)) else { throw failed(.pdf) }
+            guard var image = try await change(try load(m), i == 0 ? p.picture : [], tools: tools) else { throw failed(.pdf) }
             // Photos stay compressed inside the PDF. Screenshots and drawings keep every pixel.
             if m.image?.isLossless != true, m.image?.hasTransparency != true {
                 let jpeg = try await encode(image, as: .jpeg, quality: p.still?.quality ?? 0.9, details: [:], tools: tools)
@@ -384,7 +450,7 @@ public enum Stills {
             } else if p.stripsMetadata, p.plan.steps == [.removeMetadata], p.container == p.input.image?.format, let clean = withoutDetails(p.input) {
                 data = clean
             } else {
-                guard let image = apply(p.picture, to: try load(p.input)) else { throw failed(p.container) }
+                guard let image = try await change(try load(p.input), p.picture, tools: tools) else { throw failed(p.container) }
                 progress(0.4)
                 try Task.checkCancellation()
                 let details = p.stripsMetadata ? [:] : details(p.input)

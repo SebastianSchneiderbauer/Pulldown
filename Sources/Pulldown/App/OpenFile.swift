@@ -18,6 +18,7 @@ final class OpenFile: Identifiable {
     @ObservationIgnored private var picture: CGImage?
     @ObservationIgnored private var pictureTask: Task<Void, Never>?
     @ObservationIgnored private var ops: [PictureOp] = []
+    @ObservationIgnored private var tools: Toolchain?
     /// What AVKit plays: the original or a preview copy. Nil until it is ready.
     var playable: URL?
     var preparing = 0.0
@@ -54,7 +55,7 @@ final class OpenFile: Identifiable {
             guard let self, let loaded, !Task.isCancelled else { return }
             picture = loaded
             withAnimation(Motion.crossfade) { self.poster = Self.image(loaded) }
-            apply(ops)
+            apply(ops, tools)
         }
     }
 
@@ -65,15 +66,16 @@ final class OpenFile: Identifiable {
     }
 
     /// Shows the image as it will come out. The old picture stays until the new one is ready.
-    func apply(_ new: [PictureOp]) {
+    func apply(_ new: [PictureOp], _ tools: Toolchain?) {
         ops = new
+        self.tools = tools
         guard let picture else { return }
         pictureTask?.cancel()
         // A resize alone looks the same.
         let visible = new.contains { if case .scale = $0 { false } else { true } }
         if !visible { withAnimation(Motion.crossfade) { changed = nil }; return }
         pictureTask = Task { [weak self, media] in
-            guard let out = await Stills.preview(picture, of: media, applying: new), !Task.isCancelled else { return }
+            guard let out = await Stills.preview(picture, of: media, applying: new, tools: tools), !Task.isCancelled else { return }
             withAnimation(Motion.crossfade) { self?.changed = Self.image(out) }
         }
     }

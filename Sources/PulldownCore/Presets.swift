@@ -335,6 +335,7 @@ public struct SavedPreset: Codable, Identifiable, Equatable, Sendable {
     public static func isTied(_ step: Step) -> Bool {
         switch step {
         case .trim, .removeRange, .crop, .join, .frame: true
+        case let .effect(e): e.start != nil || e.end != nil || e.name == "box"
         default: false
         }
     }

@@ -12,6 +12,7 @@ public enum PictureOp: Equatable, Sendable {
     case crop(x: Int, y: Int, width: Int, height: Int)
     case rotate(Int)
     case flip(vertical: Bool)
+    case effect(CheckedEffect)
 }
 
 /// A plan that passed every check, with all values filled in. Only this can become ffmpeg arguments.
@@ -43,11 +44,18 @@ public struct CheckedPlan: Sendable {
     /// Set when frames of a video are saved as images.
     public var frames: FrameGrab? = nil
     public var stripsMetadata = false
+    /// Effects on the sound, in order.
+    public var sounds: [CheckedEffect] = []
+    public var reversed = false
+    /// Adds pictures between the existing ones until this many per second.
+    public var smoothFPS: Double?
 
+    var hasPictureEffects: Bool { picture.contains { if case .effect = $0 { true } else { false } } }
+    var effects: [EffectCatalogue.Entry] { plan.steps.compactMap { if case let .effect(e) = $0 { e.entry } else { nil } } }
     /// Light enough to run beside an encode.
     public var isLight: Bool { isCopy || (still != nil && still?.seconds == nil) || frames == .one }
     /// Formats without room for HDR get standard colour.
-    var standardColour: Bool { codec == .h264 || codec == .vp9 || isGIF || frames != nil }
+    var standardColour: Bool { codec == .h264 || codec == .vp9 || isGIF || frames != nil || hasPictureEffects || reversed || smoothFPS != nil }
 
     /// No re-encoding at all: done in seconds.
     public var isCopy: Bool { still == nil && (copiesVideo || !keepsVideo) && (copiesAudio || !keepsAudio) }
@@ -69,13 +77,14 @@ public struct CheckedPlan: Sendable {
     public var notes: [String] {
         var out: [String] = []
         if let still {
-            if input.image?.hasTransparency == true || joined.contains(where: { $0.image?.hasTransparency == true }) {
+            if input.image?.hasTransparency == true || effects.contains(where: { $0.alpha == .makes }) || joined.contains(where: { $0.image?.hasTransparency == true }) {
                 if still.seconds != nil { out.append("See-through areas become black") }
                 else if !container.holdsTransparency { out.append("See-through areas become white") }
             }
             if input.image?.isAnimated == true { out.append("Uses the first frame of the animation") }
             return out
         }
+        if effects.contains(where: \.isSlow) { out.append("This takes much longer than usual") }
         if keepsAudio, input.audio.count > 1, !copiesAudio || !joined.isEmpty { out.append("Keeps the first sound track only") }
         if keepsVideo, copiesVideo, keepsAudio, !copiesAudio { out.append("Only the sound is re-encoded") }
         if keepsVideo, !copiesVideo, input.video?.isHDR == true, standardColour { out.append("HDR becomes standard colour") }
@@ -151,6 +160,7 @@ public enum PlanCheck {
         var gif: (width: Int, fps: Double)?
         var frames: FrameGrab?, framesFPS: Double?
         var strips = false
+        var sounds: [CheckedEffect] = [], reversed = false, smoothFPS: Double?
         var w = input.video?.width ?? 0, h = input.video?.height ?? 0
 
         func finite(_ v: Double, _ what: String) throws { guard v.isFinite else { throw PlanError("\(what) isn’t a number.") } }
@@ -268,16 +278,44 @@ public enum PlanCheck {
                 if let fps { guard fps.isFinite, fps >= 0.01, fps <= 120 else { throw PlanError("The frames per second can be 0.01 to 120.") } }
                 frames = .all; framesFPS = fps
             case .removeMetadata: strips = true
+            case let .effect(e):
+                let entry = try EffectCatalogue.check(e)
+                guard entry.kind != .image else { throw PlanError("\"\(entry.title)\" only works on images, because most videos can’t be see-through.") }
+                if let s = e.start { guard s.isFinite, s >= 0, s < total else { throw PlanError("The effect starts outside the file, which is \(Format.number(total)) s long.") } }
+                if let s = e.end { guard s.isFinite, s > (e.start ?? 0), s <= total + tolerance else { throw PlanError("The effect has to end after its start and within the \(Format.number(total)) s of the file.") } }
+                if entry.name == EffectCatalogue.reverse { try once(reversed, "reverse"); reversed = true }
+                else if entry.kind == .sound { try needSound(e.name); sounds.append(CheckedEffect(effect: e)) }
+                else {
+                    try needPicture(e.name)
+                    if entry.name == EffectCatalogue.smooth {
+                        try once(smoothFPS != nil, "smooth_motion")
+                        if case let .number(n)? = e.options["fps"] { smoothFPS = n } else { smoothFPS = 60 }
+                    } else { picture.append(.effect(CheckedEffect(effect: e))) }
+                }
             case .slideshow, .pdf: throw PlanError("\"\(step.op)\" is for images, and \(input.name) isn’t one.")
             }
         }
 
         guard !kept.isEmpty else { throw PlanError("Nothing would be left of \(input.name).") }
+        // Times in a plan count in the original. The filters run on what is kept of it.
+        func windows(_ c: CheckedEffect) throws -> CheckedEffect {
+            guard c.effect.start != nil || c.effect.end != nil else { return c }
+            var c = c, at = 0.0, found: [TimeSpan] = []
+            for k in kept {
+                if let part = clip(k, to: TimeSpan(c.effect.start ?? 0, min(c.effect.end ?? total, total))) { found.append(TimeSpan(at + part.start - k.start, at + part.end - k.start)) }
+                at += k.length
+            }
+            guard !found.isEmpty else { throw PlanError("The part for \"\(c.effect.entry?.title ?? c.effect.name)\" is cut out of the result.") }
+            c.windows = found
+            return c
+        }
+        sounds = try sounds.map(windows)
+        picture = try picture.map { if case let .effect(c) = $0 { .effect(try windows(c)) } else { $0 } }
         guard !(removeAudio && extractAudio) else { throw PlanError("The plan both removes the sound and keeps only the sound.") }
         guard gif == nil || !extractAudio else { throw PlanError("A GIF has no sound to extract.") }
         if frames != nil {
-            guard gif == nil, !extractAudio, joined.isEmpty, speed == 1, fadeIn + fadeOut == 0, encode?.touchesPicture != true else {
-                throw PlanError("Saving frames only goes together with trim, crop, scale and rotate.")
+            guard gif == nil, !extractAudio, joined.isEmpty, speed == 1, !reversed, smoothFPS == nil, fadeIn + fadeOut == 0, encode?.touchesPicture != true else {
+                throw PlanError("Saving frames only goes together with trim, crop, scale, rotate and picture effects.")
             }
             if frames == .one { guard trims == 0, kept.count == 1 else { throw PlanError("\"frame\" already names its time, so it can’t go together with a trim.") } }
         }
@@ -288,6 +326,13 @@ public enum PlanCheck {
 
         let keepsVideo = input.video != nil && !extractAudio
         let keepsAudio = (input.hasAudio || joined.contains { $0.hasAudio }) && !removeAudio && gif == nil && frames == nil
+        guard sounds.isEmpty || keepsAudio else { throw PlanError("The result has no sound, so a sound effect isn’t possible.") }
+        if reversed {
+            // Playing backwards needs every picture in memory at once.
+            let source = duration * speed
+            let perSecond = keepsVideo ? Double(w * h) * 1.5 * (input.video?.fps ?? 30) : 400_000
+            guard perSecond * source < 4e9 else { throw PlanError("Only about \(Format.time((4e9 / perSecond).rounded(.down))) of this file can be played backwards. Trim it, or scale it down first.") }
+        }
 
         // Container
         let container: Container
@@ -326,10 +371,10 @@ public enum PlanCheck {
         }
 
         // Copy or encode
-        let retimed = speed != 1 || !joined.isEmpty || kept.count > 1 || (cuts && exact)
+        let retimed = speed != 1 || !joined.isEmpty || kept.count > 1 || (cuts && exact) || reversed || smoothFPS != nil
         let copiesVideo = keepsVideo && gif == nil && frames == nil && picture.isEmpty && !retimed && fadeIn == 0 && fadeOut == 0
             && encode?.touchesPicture != true && canCopyVideo(input.video!.codec, into: container)
-        let copiesAudio = keepsAudio && !retimed && volume == 1 && fadeIn == 0 && fadeOut == 0
+        let copiesAudio = keepsAudio && !retimed && sounds.isEmpty && volume == 1 && fadeIn == 0 && fadeOut == 0
             && input.audio.allSatisfy { canCopyAudio($0.codec, into: container) }
             && !(container.isAudio && input.audio.count > 1) && encode?.targetMB == nil && encode?.audioKbps == nil
             && !(encode?.sizeRatio != nil && !keepsVideo)
@@ -413,7 +458,7 @@ public enum PlanCheck {
                            copiesVideo: copiesVideo, copiesAudio: copiesAudio, container: container, codec: codec, useX264: useX264,
                            width: w, height: h, fps: fps, videoBitRate: videoRate, audioBitRate: audioRate, limitBytes: limit,
                            isGIF: gif != nil, duration: frames == .one ? 1 / max(1, input.video!.fps) : duration,
-                           frames: frames, stripsMetadata: strips)
+                           frames: frames, stripsMetadata: strips, sounds: sounds, reversed: reversed, smoothFPS: smoothFPS)
     }
 
     // MARK: Images
@@ -422,7 +467,7 @@ public enum PlanCheck {
         let image = input.image!
         var w = image.width, h = image.height
         var picture: [PictureOp] = [], joined: [MediaInfo] = []
-        var encode: Step.Encode?, page: PageSize?, seconds: Double?, strips = false
+        var encode: Step.Encode?, page: PageSize?, seconds: Double?, strips = false, transparent = image.hasTransparency
         func once(_ taken: Bool, _ op: String) throws { if taken { throw PlanError("\"\(op)\" may only appear once.") } }
         for step in plan.steps {
             switch step {
@@ -465,6 +510,13 @@ public enum PlanCheck {
                 guard s.isFinite, s >= 0.04, s <= 600 else { throw PlanError("Each image can show for 0.04 to 600 seconds.") }
                 seconds = s
             case .removeMetadata: strips = true
+            case let .effect(e):
+                let entry = try EffectCatalogue.check(e)
+                guard entry.kind == .picture || entry.kind == .image else { throw PlanError("\"\(entry.title)\" is for \(entry.kind == .sound ? "sound" : "videos"), and \(input.name) is an image.") }
+                guard e.start == nil, e.end == nil else { throw PlanError("An image has no time, so its effects have no start or end.") }
+                guard max(w, h) <= 16_000 else { throw PlanError("Effects work on images up to 16000 pixels. Scale it down first.") }
+                picture.append(.effect(CheckedEffect(effect: e)))
+                if entry.alpha == .makes { transparent = true }
             default: throw PlanError("\(input.name) is an image, so \"\(step.op)\" isn’t possible.")
             }
         }
@@ -482,7 +534,8 @@ public enum PlanCheck {
             guard plan.container == nil || plan.container == .pdf else { throw PlanError("\"pdf\" makes a PDF, not \(plan.container!.title).") }
             container = .pdf
         } else {
-            container = plan.container ?? image.format ?? (image.hasTransparency ? .png : .jpeg)
+            let own = image.format.flatMap { transparent && !image.hasTransparency && !$0.holdsTransparency ? nil : $0 }
+            container = plan.container ?? own ?? (transparent ? .png : .jpeg)
             guard Stills.canWrite(container) else { throw PlanError("An image can’t become \(container.title). Use \(Stills.formats.map(\.title).joined(separator: ", ")).") }
         }
         guard joined.isEmpty || seconds != nil || container == .pdf else { throw PlanError("Images are joined into a PDF or with \"slideshow\" into a video.") }

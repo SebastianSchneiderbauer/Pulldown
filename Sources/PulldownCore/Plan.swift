@@ -71,6 +71,8 @@ public enum Step: Equatable, Sendable {
     case pdf(page: PageSize)
     /// Takes out location, camera and author details.
     case removeMetadata
+    /// Changes how the file looks or sounds, with an effect from the catalogue.
+    case effect(Effect)
 
     public struct Encode: Equatable, Sendable {
         public var codec: VideoCodec?
@@ -109,6 +111,7 @@ public enum Step: Equatable, Sendable {
         case .slideshow: "slideshow"
         case .pdf: "pdf"
         case .removeMetadata: "remove_metadata"
+        case .effect: "effect"
         }
     }
 }
@@ -157,6 +160,7 @@ extension Step: Codable {
         "speed": ["factor"], "volume": ["factor"], "remove_audio": [], "extract_audio": [],
         "fade": ["in", "out"], "encode": ["codec", "quality", "fps", "target_mb", "size_ratio", "audio_kbps"], "gif": ["width", "fps"],
         "frame": ["at"], "frames": ["fps"], "slideshow": ["seconds"], "pdf": ["page"], "remove_metadata": [],
+        "effect": ["name", "options", "start", "end"],
     ]
 
     public init(from decoder: Decoder) throws {
@@ -207,6 +211,7 @@ extension Step: Codable {
         case "slideshow": self = .slideshow(seconds: try optional("seconds") ?? 3)
         case "pdf": self = .pdf(page: try optional("page") ?? .fit)
         case "remove_metadata": self = .removeMetadata
+        case "effect": self = .effect(Effect(try need("name"), try optional("options") ?? [:], start: try optional("start"), end: try optional("end")))
         default: self = .gif(width: try int("width"), fps: try optional("fps"))
         }
     }
@@ -234,6 +239,8 @@ extension Step: Codable {
         case let .frames(fps): try put("fps", fps)
         case let .slideshow(s): try put("seconds", s)
         case let .pdf(page): try put("page", page)
+        case let .effect(e):
+            try put("name", e.name); try put("options", e.options.isEmpty ? nil : e.options); try put("start", e.start); try put("end", e.end)
         }
     }
 }
@@ -288,6 +295,10 @@ extension EditPlan {
             step("slideshow", "Turn images into a video. Combine with join for several images.", ["seconds": num("How long each image shows, usually 3")]),
             step("pdf", "Put images into a PDF, one page each. Combine with join for several images.", ["page": ["enum": ["fit", "a4", "letter"]]]),
             step("remove_metadata", "Take location, camera and author details out of an image."),
+            step("effect", "Change how the file looks or sounds: colours, light, blur, sharpness, style, motion, tone, noise, echo and more. Several effects can be combined and run in the given order.",
+                 ["name": ["enum": EffectCatalogue.all.map(\.name)],
+                  "options": ["type": "object", "description": "The options of this effect, as listed in your instructions", "additionalProperties": ["type": ["number", "string"]]],
+                  "start": num("Only from this second of the original file on; leave out for everything"), "end": num("Only until this second of the original file")], required: ["name"]),
         ]
         return [
             "type": "object", "additionalProperties": false, "required": ["input", "steps"],

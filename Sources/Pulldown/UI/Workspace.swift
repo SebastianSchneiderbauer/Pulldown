@@ -89,7 +89,7 @@ struct StillArea: View {
             ZStack {
                 if let picture = file.changed ?? file.poster ?? file.thumbnail {
                     Image(nsImage: picture).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                        .background { if file.media.image?.hasTransparency == true { Checks() } }
+                        .background { if file.media.image?.hasTransparency == true || app.makesTransparent { Checks() } }
                         .clipShape(RoundedRectangle(cornerRadius: theme.radii.control, style: .continuous))
                         .id(ObjectIdentifier(picture)).transition(.opacity)
                 } else {
@@ -101,7 +101,7 @@ struct StillArea: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .id(file.id).transition(Landing.transition(from: app.dropPoint, in: geo.frame(in: .global)))
         }
-        .onChange(of: app.pictureOps, initial: true) { _, ops in file.apply(ops) }
+        .onChange(of: app.pictureOps, initial: true) { _, ops in file.apply(ops, app.tools) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(file.media.name).accessibilityAddTraits(.isImage)
     }

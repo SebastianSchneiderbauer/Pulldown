@@ -172,6 +172,7 @@ public enum Runner {
             ("Invalid data found", "The file is damaged, or not what its name says."),
             ("moov atom not found", "The file is incomplete. The recording or download may have stopped early."),
             ("Error while opening encoder", "The video encoder can’t handle this size or format."),
+            ("No such filter", "Your own ffmpeg doesn’t have this effect. The bundled one does."),
             ("Decoder not found", "The bundled ffmpeg can’t read this format."),
         ]
         return known.first { log.contains($0.0) }?.1 ?? "ffmpeg couldn’t finish this file."

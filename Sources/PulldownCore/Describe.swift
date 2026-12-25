@@ -43,6 +43,7 @@ extension Step {
         case let .slideshow(s): return "Show each image for \(Format.number(s)) s"
         case let .pdf(page): return page == .fit ? "PDF, pages as large as the images" : "PDF on \(page == .a4 ? "A4" : "Letter")"
         case .removeMetadata: return "Remove location and camera details"
+        case let .effect(e): return e.words
         }
     }
 }
