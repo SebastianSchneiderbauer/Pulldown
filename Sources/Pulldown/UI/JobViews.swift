@@ -84,7 +84,7 @@ struct RunButton: View {
                         .transition(Motion.presence())
                 default:
                     Button(action: run) { Text(job == nil ? title : "Run again").frame(maxWidth: .infinity) }
-                        .buttonStyle(PButtonStyle(kind: primary ? .primary : .secondary, fullWidth: true))
+                        .buttonStyle(PButtonStyle(kind: primary && !(fixable && job != nil) ? .primary : .secondary, fullWidth: true))
                         .transition(Motion.presence())
                 }
             }

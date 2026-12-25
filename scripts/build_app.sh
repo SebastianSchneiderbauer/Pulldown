@@ -13,8 +13,10 @@ APP=dist/Pulldown.app
 CONFIG="${CONFIG:-release}" # CONFIG=debug builds faster while developing
 [[ -x vendor/ffmpeg/bin/ffmpeg ]] || scripts/build_ffmpeg.sh
 
-swift build -c "$CONFIG" --arch arm64
-BIN="$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)"
+# Its own folder: `swift build` and `swift test` spoil each other's cached manifest with the Command Line Tools.
+BUILD_ARGS=(-c "$CONFIG" --arch arm64 --scratch-path .build/app)
+swift build "${BUILD_ARGS[@]}"
+BIN="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources/licences"

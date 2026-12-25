@@ -11,6 +11,8 @@ struct Composer: View {
     var body: some View {
         @Bindable var chat = app.chat
         let canSend = !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // With something typed the button sends, also while Claude answers: the message then waits.
+        let stops = chat.isWorking && !canSend
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             if chat.isOffline { Text("You’re offline. Your message is kept here.").font(theme.font(.caption)).foregroundStyle(theme.colors.warning).transition(Motion.presence(from: .bottom)) }
             VStack(alignment: .leading, spacing: theme.spacing.s) {
@@ -33,14 +35,14 @@ struct Composer: View {
                     PickerChip()
                     ModeChip()
                     Spacer(minLength: 0)
-                    Button { chat.isWorking ? chat.stop() : chat.submit() } label: {
-                        Image(systemName: chat.isWorking ? "stop.fill" : "arrow.up").contentTransition(.symbolEffect(.replace))
+                    Button { stops ? chat.stop() : chat.submit() } label: {
+                        Image(systemName: stops ? "stop.fill" : "arrow.up").contentTransition(.symbolEffect(.replace))
                             .font(.system(size: 12, weight: .bold)).frame(width: 28, height: 28)
                             .foregroundStyle(canSend || chat.isWorking ? theme.colors.onAccent : theme.colors.textTertiary)
                             .background(Circle().fill(canSend || chat.isWorking ? theme.colors.accent : theme.colors.controlFill))
                     }
                     .buttonStyle(PressScaleStyle()).animation(Motion.snap, value: canSend).animation(Motion.snap, value: chat.isWorking)
-                    .help(chat.isWorking ? "Stop (Esc)" : "Send (Return)").accessibilityLabel(chat.isWorking ? "Stop" : "Send")
+                    .help(stops ? "Stop (Esc)" : "Send (Return)").accessibilityLabel(stops ? "Stop" : "Send")
                 }
             }
             .padding(theme.spacing.m)

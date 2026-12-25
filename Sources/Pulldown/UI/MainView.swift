@@ -19,7 +19,7 @@ struct MainView: View {
                     else { StartScreen(drop: drop).transition(Motion.presence()) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .bottom) { NoticeView().padding(.bottom, 190) }
+                .overlay(alignment: .top) { NoticeView().padding(.top, theme.layout.topBar + theme.spacing.m) }
                 .overlay { if app.current != nil, drop != nil { DropHint() .transition(Motion.presence()) } }
                 if app.chatOpen { ChatPanel().frame(width: theme.layout.chatWidth).transition(edge(.trailing)) }
             }
@@ -120,7 +120,7 @@ struct NoticeView: View {
                     .padding(.horizontal, theme.spacing.l).padding(.vertical, theme.spacing.s)
                     .surface(theme, radius: theme.radii.chip).padding(.horizontal, theme.spacing.xl)
                     .id(notice.id)
-                    .transition(Motion.presence(from: .bottom))
+                    .transition(Motion.presence(from: .top))
                     .onTapGesture { animate(.base) { app.notice = nil } }
             }
         }

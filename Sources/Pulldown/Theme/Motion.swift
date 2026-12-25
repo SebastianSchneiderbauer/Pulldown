@@ -16,7 +16,12 @@ enum Motion {
         var reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
     private static let preferences = Preferences()
+    #if DEBUG
+    /// Lets a development build show reduced motion without changing the whole Mac: `-ReduceMotion YES`.
+    static var reduce: Bool { preferences.reduced || UserDefaults.standard.bool(forKey: "ReduceMotion") }
+    #else
     static var reduce: Bool { preferences.reduced }
+    #endif
 
     static func spring(_ token: MotionToken) -> ThemeFile.Spring {
         switch token {

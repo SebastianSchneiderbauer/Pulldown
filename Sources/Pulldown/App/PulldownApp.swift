@@ -97,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host.autoresizingMask = [.width, .height]
         container.addSubview(host)
         w.contentView = container
-        w.minSize = NSSize(width: 900, height: 600)
+        w.minSize = NSSize(width: 980, height: 600)
         if !w.setFrameUsingName("PulldownMain") { w.center() }
         w.setFrameAutosaveName("PulldownMain")
         window = w

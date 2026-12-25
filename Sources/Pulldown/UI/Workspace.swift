@@ -209,25 +209,34 @@ struct Filmstrip: View {
                 .animation(Motion.snap, value: app.highlightedStep)
             }
             .frame(height: theme.layout.filmstrip)
-            HStack(spacing: theme.spacing.s) {
-                IconButton(symbol: app.player.isPlaying ? "pause.fill" : "play.fill", help: "Play or pause (Space)") { app.player.toggle() }
-                    .contentTransition(.symbolEffect(.replace))
-                Text("\(Format.time(app.player.time, precise: true)) / \(Format.time(total))").font(theme.font(.mono)).foregroundStyle(theme.colors.textSecondary)
-                Spacer()
-                if let searching = file.searchingScenes {
-                    Text("Finding scenes · \(Int(searching * 100)) %").font(theme.font(.caption)).monospacedDigit().foregroundStyle(theme.colors.textSecondary).transition(.opacity)
-                } else if let scenes = file.scenes {
-                    Text(scenes.isEmpty ? "One shot" : "\(scenes.count + 1) scenes").font(theme.font(.caption)).foregroundStyle(theme.colors.textTertiary).transition(.opacity)
-                } else if file.media.video != nil {
-                    Button("Find scenes") { if let t = app.tools { file.findScenes(t) } }.buttonStyle(PButtonStyle(kind: .quiet, compact: true))
-                        .help("Marks where one shot changes to the next. Handles and playhead then stick to the marks.").transition(.opacity)
-                }
-                Text(kept.count > 1 ? "\(kept.count) parts" : "\(Format.time(first)) – \(Format.time(last))").font(theme.font(.mono))
-                    .foregroundStyle(kept.count == 1 && first == 0 && last >= total - 0.01 ? theme.colors.textTertiary : theme.colors.textPrimary).contentTransition(.numericText())
-            }
+            // The handles show the range too, so its numbers go first when space runs out.
+            ViewThatFits(in: .horizontal) { times(range: true); times(range: false) }
             .frame(height: 26)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private func times(range: Bool) -> some View {
+        let total = file.media.duration, kept = app.kept
+        let first = kept.first?.start ?? 0, last = kept.last?.end ?? total
+        return HStack(spacing: theme.spacing.s) {
+            IconButton(symbol: app.player.isPlaying ? "pause.fill" : "play.fill", help: "Play or pause (Space)") { app.player.toggle() }
+                .contentTransition(.symbolEffect(.replace))
+            Text("\(Format.time(app.player.time, precise: true)) / \(Format.time(total))").font(theme.font(.mono)).foregroundStyle(theme.colors.textSecondary).fixedSize()
+            Spacer(minLength: 0)
+            if let searching = file.searchingScenes {
+                Text("Finding scenes · \(Int(searching * 100)) %").font(theme.font(.caption)).monospacedDigit().foregroundStyle(theme.colors.textSecondary).transition(.opacity)
+            } else if let scenes = file.scenes {
+                Text(scenes.isEmpty ? "One shot" : "\(scenes.count + 1) scenes").font(theme.font(.caption)).foregroundStyle(theme.colors.textTertiary).transition(.opacity)
+            } else if file.media.video != nil {
+                Button("Find scenes") { if let t = app.tools { file.findScenes(t) } }.buttonStyle(PButtonStyle(kind: .quiet, compact: true))
+                    .help("Marks where one shot changes to the next. Handles and playhead then stick to the marks.").transition(.opacity)
+            }
+            if range {
+                Text(kept.count > 1 ? "\(kept.count) parts" : "\(Format.time(first)) – \(Format.time(last))").font(theme.font(.mono)).fixedSize()
+                    .foregroundStyle(kept.count == 1 && first == 0 && last >= total - 0.01 ? theme.colors.textTertiary : theme.colors.textPrimary).contentTransition(.numericText())
+            }
+        }
     }
 
     private var pictures: some View {
@@ -335,7 +344,11 @@ struct PresetRow: View {
     }
 
     private var settings: some View {
-        HStack(spacing: theme.spacing.s) { chips; facts }.id(app.choice).transition(.opacity)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: theme.spacing.s) { chips; facts.fixedSize() }
+            VStack(alignment: .leading, spacing: theme.spacing.s) { HStack(spacing: theme.spacing.s) { chips }; facts }
+        }
+        .id(app.choice).transition(.opacity)
     }
 
     /// Always contains the chosen preset, so the highlight never leaves the screen.
